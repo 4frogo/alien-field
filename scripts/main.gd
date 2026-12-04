@@ -1827,21 +1827,27 @@ func _colisoes() -> void:
 						# Para reativar:
 						# if sfx != null:
 						# 	sfx.call("explosao")
-					# A PROTETORA tambem pode cair por TIRO NORMAL (ela
+					elif e.get("tipo") == "guard":
+						# A PROTETORA tambem pode cair por TIRO NORMAL (ela
 						# nao e mais imune). Esse caminho precisa ligar a
-						# trava da tela limpa igual ao do super raio â€” sem
+						# trava da tela limpa igual ao do super raio - sem
 						# isso os inimigos continuavam nascendo depois.
-						if e.get("tipo") == "guard":
-							protetor = null
-							# golpe seco: a protetora caindo a tiro
-							# pesa igual a cair pelo super raio (0.10)
-							hitstop(0.08)
-							fase_livre = true
-							_limpar_inimigos_ao_vivo()
-							# sem texto apos a protetora cair (ver o
-							# caminho do super raio, linhas acima)
-							if portal_label != null:
-								portal_label.visible = false
+						# IMPORTANTE: este bloco precisa ser IRMAO do
+						# `elif bonus` acima. Ele estava um nivel a mais
+						# (dentro do bonus), entao NUNCA rodava para a
+						# protetora: a trava fase_livre nunca era ligada e
+						# as naves inimigas continuavam chegando ate a
+						# travessia do portal.
+						protetor = null
+						# golpe seco: a protetora caindo a tiro
+						# pesa igual a cair pelo super raio (0.10)
+						hitstop(0.08)
+						fase_livre = true
+						_limpar_inimigos_ao_vivo()
+						# sem texto apos a protetora cair (ver o
+						# caminho do super raio, linhas acima)
+						if portal_label != null:
+							portal_label.visible = false
 					elif e.get("tipo") == "small":
 						# Nave inimiga comum: explosao, pontos, kill confirm, hitstop, trauma
 						pontos += 100

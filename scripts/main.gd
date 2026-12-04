@@ -99,7 +99,7 @@ var feixe_tick := 0.0
 var misseis: Array = []
 
 
-var pontos := 2350
+var pontos := 0
 var vidas := 1
 var escudo := 100.0
 var fase := "1-3"

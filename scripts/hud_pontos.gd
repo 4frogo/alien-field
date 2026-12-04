@@ -16,7 +16,7 @@ const ALT := 164.0
 # a pílula fica na MESMA faixa das outras duas: metade de baixo dos icones
 # (y global 866..948)
 const PILULA_Y := 78.0
-const PILULA_H := 80.0
+const PILULA_H := 86.0
 const MARGEM := 8.0
 
 var _fonte: Font = null
@@ -73,7 +73,7 @@ func _tamanho_para_caber(txt: String) -> int:
 	if _fonte == null:
 		return 34
 	var lim := LARG - MARGEM * 2.0 - 26.0
-	var fs := 46
+	var fs := 42
 	while fs > 14:
 		var w := _fonte.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		if w <= lim:
@@ -107,7 +107,7 @@ func _draw() -> void:
 		w_total += _fonte.get_string_size(cap[i], HORIZONTAL_ALIGNMENT_LEFT, -1, tam_cap).x + esp
 	w_total -= esp
 	var x := r.get_center().x - w_total * 0.5
-	var y_cap := r.position.y + 26.0
+	var y_cap := r.position.y + 27.0
 	for i in cap.length():
 		var w := _fonte.get_string_size(cap[i], HORIZONTAL_ALIGNMENT_LEFT, -1, tam_cap).x
 		draw_string(_fonte, Vector2(x, y_cap), cap[i], HORIZONTAL_ALIGNMENT_LEFT, -1, tam_cap,
@@ -121,7 +121,7 @@ func _draw() -> void:
 	# pop: 1.0 -> 1.30 -> 1.0 (senoide na curva do pop)
 	var esc := 1.0 + 0.30 * sin(_pop * PI)
 	var cor := Color(0.88, 1.0, 0.92).lerp(Color(1.0, 0.93, 0.55), _pop)
-	var base := Vector2(r.get_center().x, r.end.y - 15.0)
+	var base := Vector2(r.get_center().x, r.end.y - 19.0)
 	draw_set_transform(base, 0.0, Vector2(esc, esc))
 	draw_string(_fonte, Vector2(-w_num * 0.5, 0.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, cor)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

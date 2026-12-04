@@ -35,12 +35,6 @@ func _ready() -> void:
 	player.volume_db = -14.0   # som da musica abaixado pra ~20%
 	add_child(player)
 	player.finished.connect(_replay)
-
-# Metodo nomeado (e nao lambda) para nao criar um ciclo de referencia
-# entre o node e o proprio callback.
-func _replay() -> void:
-	if player != null and player.stream != null:
-		player.play()
 	for p in ["res://assets/musica.ogg", "res://assets/musica.mp3", "res://assets/musica.wav"]:
 		if ResourceLoader.exists(p):
 			var s := load(p) as AudioStream
@@ -48,6 +42,12 @@ func _replay() -> void:
 				_tocar(s)
 				return
 	_tocar(_gerar_psy())
+
+# Metodo nomeado (e nao lambda) para nao criar um ciclo de referencia
+# entre o node e o proprio callback.
+func _replay() -> void:
+	if player != null and player.stream != null:
+		player.play()
 
 func trocar_para_transicao() -> void:
 	if player == null:

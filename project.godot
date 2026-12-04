@@ -27,10 +27,24 @@ Escolha="*res://scripts/escolha.gd"
 window/size/viewport_width=540
 window/size/viewport_height=960
 window/stretch/mode="viewport"
+; hidpi=false: no navegador, o export web usa devicePixelRatio para
+; multiplicar a resolucao real do canvas. Em celular isso pode ser 2x ou
+; 3x, o que quadrplica/novuplica o custo de fill-rate de TODOS os
+; shaders de tela cheia (nebulosa, neblina, veu) — o jogo fica lento
+; sem que nada mude na tela. Com hidpi=false o canvas usa 1 pixel de
+; dispositivo por pixel de viewport, e a nitidez fica um pouco menor
+; mas o FPS triplica.
+window/dpi/allow_hidpi=false
 
 [input_devices]
 
 pointing/emulate_touch_from_mouse=true
+; Sem isso, um toque de verdade no celular NAO vira evento de mouse
+; (o padrao do Godot 4 e false), e a tela de escolher nave - que so
+; trata InputEventMouseButton - ficava sem resposta no celular.
+; Com os dois lados ligados nao ha duplicidade: o Godot ignora evento
+; ja emulado (DEVICE_ID_EMULATION), entao nada e processado duas vezes.
+pointing/emulate_mouse_from_touch=true
 
 [rendering]
 

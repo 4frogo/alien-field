@@ -57,17 +57,18 @@ float dist_seg(vec2 p, vec2 a, vec2 b) {
 	return length(pa - ba * h);
 }
 
-// raio REALISTA: trilho serrilhado de 6 trechos (zigzag com deslocamento
-// perpendicular; envelope sin() zera o desvio nas pontas e maxima no meio)
+// raio REALISTA: trilho serrilhado de 4 trechos (zigzag com deslocamento
+// perpendicular; envelope sin() zera o desvio nas pontas e maxima no meio).
+// O desvio vem de um sin() (barato) em vez de hash() por trecho.
 float raio_zig(vec2 p, vec2 ini, vec2 fim, float semente, float amp) {
 	vec2 dir = fim - ini;
 	float comp = max(length(dir), 1e-4);
 	vec2 nor = vec2(-dir.y, dir.x) / comp;
 	float dmin = 1e9;
 	vec2 ant = ini;
-	for (int i = 1; i <= 6; i++) {
-		float t = float(i) / 7.0;
-		float desl = (hash(vec2(semente, float(i) * 3.7)) - 0.5)
+	for (int i = 1; i <= 4; i++) {
+		float t = float(i) / 5.0;
+		float desl = sin(semente * 1.7 + float(i) * 2.3) * 0.5
 			* amp * comp * sin(t * 3.14159);
 		vec2 pt = ini + dir * t + nor * desl;
 		dmin = min(dmin, dist_seg(p, ant, pt));
@@ -77,24 +78,58 @@ float raio_zig(vec2 p, vec2 ini, vec2 fim, float semente, float amp) {
 	return dmin;
 }
 
+// ramificacao: versao curta do trilho (3 trechos) - desvia menos
+float raio_zig_curto(vec2 p, vec2 ini, vec2 fim, float semente, float amp) {
+	vec2 dir = fim - ini;
+	float comp = max(length(dir), 1e-4);
+	vec2 nor = vec2(-dir.y, dir.x) / comp;
+	float dmin = 1e9;
+	vec2 ant = ini;
+	for (int i = 1; i <= 3; i++) {
+		float t = float(i) / 4.0;
+		float desl = sin(semente * 1.3 + float(i) * 3.1) * 0.5
+			* amp * comp * sin(t * 3.14159);
+		vec2 pt = ini + dir * t + nor * desl;
+		dmin = min(dmin, dist_seg(p, ant, pt));
+		ant = pt;
+	}
+	dmin = min(dmin, dist_seg(p, ant, fim));
+	return dmin;
+}
+
+// hash 1D barato (1 sin) para serrilhados
+float hash11(float x) {
+	return fract(sin(x * 127.1) * 43758.5453);
+}
+
 // arco eletrico: trilho serpenteante + serrilhado ruidoso (distancia)
 float arco(vec2 uv, float t, float seed) {
 	float trilho = 0.5 + 0.30 * sin(uv.x * (6.0 + seed * 5.0) + seed * 17.0
 		+ t * (4.5 + seed * 3.0));
-	float serril = (hash(vec2(floor(uv.x * 30.0 + t * 26.0), seed * 91.0)) - 0.5) * 0.16;
+	float serril = (hash11(floor(uv.x * 30.0 + t * 26.0) + seed * 91.0) - 0.5) * 0.16;
 	return abs(uv.y - trilho - serril);
 }
 
 // faisca COM halo: ponto luminoso dentro da celula (nao pixel solto)
+// 2 hashes por celula (o 2o hash serve de semente E de posicao)
 float faisca_halo(vec2 uv, vec2 dens, float vel, float lim, float t) {
 	vec2 p = uv * dens + vec2(t * vel, -t * vel * 1.3);
 	vec2 cid = floor(p);
 	vec2 lf = fract(p) - 0.5;
-	vec2 off = vec2(hash(cid + 7.0), hash(cid + 13.0)) - 0.5;
+	float h1 = hash(cid);
+	float h2 = hash(cid + 13.0);
+	vec2 off = vec2(h1, h2) - 0.5;
 	float d = length(lf - off * 0.6);
-	float h = hash(cid);
-	float tw = 0.55 + 0.45 * sin(t * 37.0 + h * 80.0);
-	return step(lim, h) * smoothstep(0.34, 0.0, d) * tw;
+	float tw = 0.55 + 0.45 * sin(t * 37.0 + h1 * 80.0);
+	return step(lim, h1) * smoothstep(0.34, 0.0, d) * tw;
+}
+
+// faisca miuda SEM hash: campo senoidal caro em ALU mas 0 hashes
+float faisca_seno(vec2 uv, float t) {
+	vec2 p = uv * vec2(72.0, 34.0) + vec2(t * 0.35, -t * 0.45);
+	vec2 s = sin(p * 3.0 + vec2(t * 6.0, -t * 4.0));
+	float d = length(s) * 0.55;
+	return smoothstep(0.62, 0.95, d) * (0.55 + 0.45 * sin(t * 29.0));
 }
 
 void fragment() {
@@ -132,6 +167,13 @@ void fragment() {
 	vec3 cor_liq = mix(cor_baixa, cor_media, smoothstep(0.0, 0.55, carga));
 	cor_liq = mix(cor_liq, cor_alta, smoothstep(0.55, 1.0, carga));
 
+	// ----- PLASMA (so importa onde tem LIQUIDO) -----
+	// todo o bloco pesado (turbulencia, arcos, faiscas, filamentos) e
+	// pulado quando a frente do liquido nao cobre o pixel: com o super
+	// descarregado (HUD ocioso) isso economiza quase tudo.
+	vec3 cl = vec3(0.0);
+	float a_liq = 0.0;
+	if (liq > 0.004) {
 	// nucleo tubular (brilha no meio da altura)
 	float tubo = smoothstep(tubo_larg, 0.02, abs(uva.y - 0.5));
 
@@ -160,11 +202,11 @@ void fragment() {
 		+ smoothstep(0.036, 0.0, da2) * 0.45
 		+ smoothstep(0.011, 0.0, da2) * 1.00;
 	// piscam em fatias de tempo (arco nao fica ligado direto)
-	arcos *= 0.30 + 0.70 * (0.35 + 0.65 * hash(vec2(floor(tempo * 13.0), 5.0)));
+	arcos *= 0.30 + 0.70 * (0.35 + 0.65 * hash11(floor(tempo * 13.0) + 5.0));
 
-	// faiscas em 2 escalas, com halo
+	// faiscas: 1 escala com hash (celulas) + 1 campo senoidal (sem hash)
 	float fa1 = faisca_halo(uva, vec2(54.0, 24.0), 0.0, 0.972, tempo);
-	float fa2 = faisca_halo(uva + vec2(0.37, 0.11), vec2(72.0, 34.0), 0.35, 0.958, tempo * 1.7);
+	float fa2 = faisca_seno(uva + vec2(0.37, 0.11), tempo * 1.7);
 	float faiscas = fa1 * 1.15 + fa2 * 0.75;
 
 	// rim aceso do tanque (vidro eletrificado)
@@ -181,26 +223,26 @@ void fragment() {
 	energia = max(energia, 0.0);
 
 	// corpo: bordas escuras -> cor viva -> branco quente
-	vec3 cl = mix(cor_liq * cor_escura, cor_liq, clamp(energia, 0.0, 1.0));
+	cl = mix(cor_liq * cor_escura, cor_liq, clamp(energia, 0.0, 1.0));
 	cl = mix(cl, cor_branco, clamp(energia - 0.82, 0.0, 1.0) * 0.9);
 	// overbright: pontos quentes explodem de luz
 	cl *= 1.0 + 0.30 * clamp(energia - 1.0, 0.0, 1.0);
 
 	// alpha emissivo mais opaco (plasma e luz, nao tinta)
-	float a_liq = liq * dentro * clamp(base_liq + energia * 0.72, 0.0, 1.0);
+	a_liq = liq * dentro * clamp(base_liq + energia * 0.72, 0.0, 1.0);
 	// faixa quente atrás da frente: o líquido parece "cheio" de plasma
 	float profundidade = clamp(df * 6.0, 0.0, 1.0);
 	float calha = (1.0 - profundidade) * (0.65 + 0.35 * turb);
 	cl = mix(cl, cor_branco * 1.25, calha * 0.55);
 	a_liq = max(a_liq, liq * dentro * calha * 0.85);
-
-	// menisco: nucleo branco + halo largo sangrando pra fora
+	}
+	// menisco: nucleo branco + halo largo sangrando pra fora (sempre
+	// visivel, mesmo sem liquido atras da frente)
 	float m_core = smoothstep(0.007, 0.0, abs(df)) * dentro;
 	float m_halo = smoothstep(0.065, 0.0, abs(df)) * dentro;
 	cl = mix(cl, cor_branco, m_core * 0.9);
 	a_liq = max(a_liq, m_core * 0.95);
 	a_liq = max(a_liq, m_halo * 0.50);
-
 	// EXPLOSAO: liquido vai pro ar e o vidro estoura (repara no fim)
 	float liq_ae = a_liq * (1.0 - smoothstep(0.0, 0.18, explosao));
 	float vidro = 1.0 - smoothstep(0.0, 0.06, explosao)
@@ -224,32 +266,36 @@ void fragment() {
 
 	// ------------- RAIOS REALISTAS (pronta: L segurado no maximo) -------------
 	// RELAMPOS nascendo do liquido e voando pro AR acima do icone:
-	// trilho serrilhado de 6 trechos + 1 ramificacao, nucleo branco
+	// trilho serrilhado de 4 trechos + 1 ramificacao curta, nucleo branco
 	// quente com halo azulado, estroboscopio e RESTRIKE (novo raio a
 	// cada ciclo de tempo, com semente nova -> caminho sempre diferente)
 	if (pronto > 0.02) {
 		float flick = 0.60 + 0.55
-			* step(0.22, hash(vec2(floor(tempo * 43.0), 2.0)));
+			* step(0.22, hash11(floor(tempo * 43.0) + 2.0));
 		float alpha_r = 0.0;
 		vec3 cor_r = vec3(0.0);
-		for (int k = 0; k < 5; k++) {
+		// 3 raios (era 5) + ramificacao curta so quando o brilho vale
+		for (int k = 0; k < 3; k++) {
 			float fk = float(k);
 			float s = floor(tempo * 6.5) * 3.13 + fk * 19.7;
 			// nasce em algum ponto do liquido (a camara estah cheia)
-			vec2 ini = vec2(0.10 + 0.80 * hash(vec2(s, 1.0)),
-				0.60 + 0.10 * hash(vec2(s, 2.0)));
+			vec2 ini = vec2(0.10 + 0.80 * hash11(s + 1.0),
+				0.60 + 0.10 * hash11(s + 2.0));
 			// voa pro ar, com inclinacao aleatoria
-			float incl = (hash(vec2(s, 3.0)) - 0.5) * 0.85;
+			float incl = (hash11(s + 3.0) - 0.5) * 0.85;
 			vec2 fim = vec2(clamp(0.5 + incl, 0.02, 0.98),
-				0.03 + 0.30 * hash(vec2(s, 4.0)));
+				0.03 + 0.30 * hash11(s + 4.0));
 			vec2 dir = fim - ini;
 			float comp = max(length(dir), 1e-4);
 			vec2 nor = vec2(-dir.y, dir.x) / comp;
 			float d = raio_zig(UV, ini, fim, s, 0.30);
-			// ramificacao saindo do meio do trilho
-			vec2 base = mix(ini, fim, 0.35 + 0.30 * hash(vec2(s, 6.0)));
-			vec2 bdir = normalize(dir + nor * (hash(vec2(s, 7.0)) - 0.5) * 3.2);
-			d = min(d, raio_zig(UV, base, base + bdir * comp * 0.30, s + 91.0, 0.22));
+			// ramificacao saindo do meio do trilho (so com o brilho alto)
+			if (pronto > 0.55) {
+				vec2 base = mix(ini, fim, 0.35 + 0.30 * hash11(s + 6.0));
+				vec2 bdir = normalize(dir + nor * (hash11(s + 7.0) - 0.5) * 3.2);
+				d = min(d, raio_zig_curto(UV, base, base + bdir * comp * 0.30,
+					s + 91.0, 0.22));
+			}
 			float nuc = smoothstep(0.0062, 0.0, d);
 			float halo = smoothstep(0.085, 0.004, d) * 0.85;
 			vec3 cb = cor_branco * nuc
@@ -298,16 +344,21 @@ void fragment() {
 		// particulas: celhas com direcao propria, nascem do volume cheio
 		vec2 pc = uva * vec2(34.0, 17.0);
 		vec2 cid = floor(pc);
-		vec2 rnd = vec2(hash(cid + 1.1), hash(cid + 4.7)) - 0.5;
-		float dist = 0.35 + 0.85 * hash(cid + 8.3);
-		vec2 origem = vec2(hash(cid + 12.9) * carga_exp - 0.5,
-			(hash(cid + 15.3) - 0.5) * 0.34);
+		// 5 hashes por celula (era 7): os valores derivados reusam os mesmos
+		float h1 = hash(cid + 1.1);
+		float h2 = hash(cid + 4.7);
+		float h3 = hash(cid + 8.3);
+		float h4 = hash(cid + 12.9);
+		float h5 = hash(cid + 15.3);
+		vec2 rnd = vec2(h1, h2) - 0.5;
+		float dist = 0.35 + 0.85 * h3;
+		vec2 origem = vec2(h4 * carga_exp - 0.5, (h5 - 0.5) * 0.34);
 		vec2 pos = origem + rnd * vec2(2.0, 3.4) * dist * ex;
 		pos.y += 0.55 * ex * ex; // cai no ar
 		vec2 dp = (uva - vec2(0.5) - pos) * vec2(1.0, 2.0);
-		float tam = (0.020 + 0.030 * hash(cid + 20.7)) * (1.0 - ex * 0.55);
+		float tam = (0.020 + 0.030 * fract(h1 * 91.7 + h2 * 13.3)) * (1.0 - ex * 0.55);
 		float part = smoothstep(tam, tam * 0.35, length(dp));
-		float vivas = step(hash(cid + 26.1), 0.72); // so 72% viram particula
+		float vivas = step(fract(h2 * 57.1 + h3 * 31.9), 0.72); // so 72% viram particula
 		part *= vivas * (1.0 - ex) * (1.0 - ex);
 		vec3 cor_p = mix(mix(cor_baixa, cor_media, smoothstep(0.0, 0.55, carga_exp)),
 			cor_branco, clamp(0.75 - ex, 0.0, 1.0));

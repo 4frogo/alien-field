@@ -140,6 +140,7 @@ var combo_timer := 0.0
 func _num(pos: Vector2, texto: String, tamanho: int, cor: Color) -> void:
 	var n := Label.new()
 	n.set_script(DanoNumScript)
+	n.process_mode = Node.PROCESS_MODE_PAUSABLE
 	n.call("setup", pos, texto, tamanho, cor)
 	hud.add_child(n)
 
@@ -224,6 +225,7 @@ func _ready() -> void:
 
 	var bg := Node2D.new()
 	bg.set_script(BgScript)
+	bg.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(bg)
 	bg_no = bg
 
@@ -232,6 +234,7 @@ func _ready() -> void:
 	# esconder a acao: a clareira no centro mantem nave e tiros legiveis.
 	neblina = Node2D.new()
 	neblina.set_script(preload("res://scripts/neblina.gd"))
+	neblina.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(neblina)
 
 	# camera do jogo (shake/hit-stop); HUD fica parado
@@ -251,6 +254,7 @@ func _ready() -> void:
 
 	player = Node2D.new()
 	player.set_script(PlayerScript)
+	player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(player)
 	player.connect("atirar", _on_player_atirar)
 	player.connect("shuriken_tiro", _on_shuriken_tiro)
@@ -380,6 +384,7 @@ func _ready() -> void:
 	if DisplayServer.is_touchscreen_available():
 		var tc := Node2D.new()
 		tc.set_script(preload("res://scripts/touch_controls.gd"))
+		tc.process_mode = Node.PROCESS_MODE_PAUSABLE
 		add_child(tc)
 		tc.set("player", player)
 		tc.set("main_ref", self)
@@ -518,10 +523,18 @@ func _alternar_pause() -> void:
 	if musica != null and musica.has_method("set_pausado"):
 		musica.call("set_pausado", get_tree().paused)
 
+func _despausar_tudo() -> void:
+	# get_tree().paused = false sozinho NAO tira o stream_paused do
+	# AudioStreamPlayer: a musica ficava muda (silencio) depois de sair
+	# do pause por esse caminho.
+	get_tree().paused = false
+	if musica != null and musica.has_method("set_pausado"):
+		musica.call("set_pausado", false)
+
 func _reiniciar_para_escolha() -> void:
 	# O botao so existe na tela de pause; despausa antes de trocar de cena
 	# para que a tela de escolha nao herde o estado pausado.
-	get_tree().paused = false
+	_despausar_tudo()
 	get_tree().change_scene_to_file("res://scenes/EscolherNave.tscn")
 
 func _cartao_fase() -> void:
@@ -549,6 +562,7 @@ func _spawn_portal() -> void:
 		return
 	portal = Node2D.new()
 	portal.set_script(PortalScript)
+	portal.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(portal)
 	# Portal grande no alto da tela, ATRAS da nave protetora (que vem por
 	# cima dele). Centro em y=230 e raio 265 => o vortice vai de y=-35 a
@@ -571,6 +585,7 @@ func _spawn_protetor(pos_portal: Vector2) -> void:
 		return
 	var e := Node2D.new()
 	e.set_script(EnemyScript)
+	e.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(e)
 	e.connect("quer_atirar", Callable(self, "_on_enemy_atirar"))
 	e.call("setup", "guard", pos_portal, Vector2(0, 1))
@@ -680,6 +695,7 @@ func _mostrar_transicao() -> void:
 	# poeira subindo (mantem: da profundidade sem competir com o zoom)
 	var poe := Node2D.new()
 	poe.set_script(preload("res://scripts/poeira.gd"))
+	poe.process_mode = Node.PROCESS_MODE_PAUSABLE
 	poe.name = "Poeira"
 	transicao_layer.add_child(poe)
 	# SEM dissolve e SEM glitch: a transicao agora e so o dolly de zoom na
@@ -703,6 +719,7 @@ func _fim_transicao() -> void:
 		portal_chegada.queue_free()
 	portal_chegada = Node2D.new()
 	portal_chegada.set_script(PortalScript)
+	portal_chegada.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(portal_chegada)
 	portal_chegada.position = Vector2(270, 780)
 	portal_chegada.set("raio", 265.0)
@@ -729,6 +746,7 @@ func _spawn_boss() -> void:
 		return
 	boss = Node2D.new()
 	boss.set_script(EnemyScript)
+	boss.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(boss)
 	boss.call("setup", "boss", Vector2(270, -180), Vector2(0, 1))
 	boss.set("entrando", true)
@@ -834,6 +852,7 @@ func _spawn_small() -> void:
 		return
 	var e := Node2D.new()
 	e.set_script(EnemyScript)
+	e.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(e)
 	var r := randf()
 	var pos := Vector2.ZERO
@@ -872,6 +891,7 @@ func _spawn_bonus() -> void:
 			return # so 1 por vez
 	var e := Node2D.new()
 	e.set_script(EnemyScript)
+	e.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(e)
 	e.call("setup", "bonus", Vector2(randf_range(140, 400), -40), Vector2(0, 1))
 	inimigos.append(e)
@@ -891,6 +911,7 @@ func _disparar_missil() -> void:
 					alvo = e
 	var m := Node2D.new()
 	m.set_script(MissilScript)
+	m.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(m)
 	m.call("setup", player.position + Vector2(0, -50), alvo)
 	misseis.append(m)
@@ -900,6 +921,7 @@ func _spawn_arma(pos: Vector2) -> void:
 	# arma plasma sai do icone e voa ate a nave
 	var a := Node2D.new()
 	a.set_script(ArmaScript)
+	a.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(a)
 	a.call("setup", pos, player)
 	a.connect("coletada", _equipar_power)
@@ -928,6 +950,7 @@ func _disparar_shuriken() -> void:
 			alvo_melhor = e
 	var s := Node2D.new()
 	s.set_script(ShurikenScript)
+	s.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(s)
 	s.call("setup", player.position + Vector2(0, -60), -PI / 2.0, alvo_melhor)
 	s.set("tipo_missil", "shuriken")   # identifica como shuriken nas colisoes
@@ -995,6 +1018,7 @@ func _on_player_atirar(pos: Vector2) -> void:
 		for i in 4:
 			var b4 := Node2D.new()
 			b4.set_script(BulletScript)
+			b4.process_mode = Node.PROCESS_MODE_PAUSABLE
 			add_child(b4)
 			b4.call("setup_disparo", pos + noffs4[i], nvels4[i], i, esc)
 			tiros.append(b4)
@@ -1004,6 +1028,7 @@ func _on_player_atirar(pos: Vector2) -> void:
 		for i in 3:
 			var b := Node2D.new()
 			b.set_script(BulletScript)
+			b.process_mode = Node.PROCESS_MODE_PAUSABLE
 			add_child(b)
 			b.call("setup_disparo", pos + noffs[i], nvels[i], i, esc)
 			tiros.append(b)
@@ -1018,7 +1043,20 @@ func _on_player_atirar(pos: Vector2) -> void:
 # transformava o _process inteiro em corrotina Ã¢â‚¬â€ e o resto do bloco de
 # dano ficava sem executar. Nenhum await aqui dentro.
 func _dano_do_raio(delta: float) -> void:
-	feixes = feixes.filter(func(x): return is_instance_valid(x))
+	# CHEIA PRIMEIRO: antes o filter() rodava ANTES do is_empty(), entao
+	# alocava um array novo TODO FRAME mesmo sem nenhum feixe na tela
+	# (o filtro so e necessario quando alguma referencia morreu).
+	if feixes.is_empty():
+		return
+	var n_feixes := feixes.size()
+	var mudou := false
+	for i in range(n_feixes):
+		if not is_instance_valid(feixes[i]):
+			feixes.remove_at(i)
+			mudou = true
+			break
+	if mudou:
+		feixes = feixes.filter(func(x): return is_instance_valid(x))
 	if feixes.is_empty():
 		return
 	feixe_tick += delta
@@ -1093,6 +1131,7 @@ func _dano_do_raio(delta: float) -> void:
 func _on_enemy_atirar(pos: Vector2, grande: bool = false) -> void:
 	var b := Node2D.new()
 	b.set_script(BulletScript)
+	b.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(b)
 	var dir := Vector2.ZERO
 	if player != null and is_instance_valid(player):
@@ -1315,6 +1354,7 @@ func _vitoria_texto(txt: String, tam: int, cor: Color, y: float, f: Font, x: flo
 func _fx_tiro(pos: Vector2) -> void:
 	var e := Node2D.new()
 	e.set_script(ExplosaoScript)
+	e.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(e)
 	if Escolha.e_roxa():
 		# nave roxa: brilho ROSA compacto na boca. UM flash so: o tiro sai
@@ -1327,6 +1367,7 @@ func _fx_tiro(pos: Vector2) -> void:
 func _fx_tiro_inimigo(pos: Vector2) -> void:
 	var e := Node2D.new()
 	e.set_script(ExplosaoScript)
+	e.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(e)
 	e.call("setup", pos, Color(1.0, 0.2, 0.1), 12.0)
 
@@ -1410,6 +1451,7 @@ func _morte_buraco() -> void:
 	game_over_timer = 0.0
 	var bh := Node2D.new()
 	bh.set_script(BuracoScript)
+	bh.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(bh)
 	bh.call("setup", pp, 130.0)
 	add_trauma(0.8)
@@ -1439,17 +1481,20 @@ func _fx_explosao(pos: Vector2, grande: bool, com_som: bool = false, dir: Vector
 		# sequencia de 4 frames
 		var es := Node2D.new()
 		es.set_script(ExplodeSeqScript)
+		es.process_mode = Node.PROCESS_MODE_PAUSABLE
 		add_child(es)
 		es.call("setup", pos, tex_explode_seq, 300.0 if grande else 155.0, grande)
 	elif tex_explode_nave != null:
 		var en := Node2D.new()
 		en.set_script(ExplodeNaveScript)
+		en.process_mode = Node.PROCESS_MODE_PAUSABLE
 		add_child(en)
 		en.call("setup", pos, tex_explode_nave,
 			300.0 if grande else 150.0, grande, randf_range(-1.1, 1.1))
 	else:
 		var e := Node2D.new()
 		e.set_script(ExplosaoScript)
+		e.process_mode = Node.PROCESS_MODE_PAUSABLE
 		add_child(e)
 		e.call("setup", pos, Color(1.0, 0.25, 0.1) if grande else Color(1.0, 0.55, 0.18),
 			110.0 if grande else 46.0, grande)
@@ -1458,6 +1503,7 @@ func _fx_explosao(pos: Vector2, grande: bool, com_som: bool = false, dir: Vector
 	if dir != Vector2.ZERO:
 		var cs := Node2D.new()
 		cs.set_script(CacosDirScript)
+		cs.process_mode = Node.PROCESS_MODE_PAUSABLE
 		add_child(cs)
 		cs.call("setup", pos, dir.normalized(), grande)
 	if grande:
@@ -1471,10 +1517,12 @@ func _fx_explosao(pos: Vector2, grande: bool, com_som: bool = false, dir: Vector
 func _fx_bonus(pos: Vector2) -> void:	# explosao verde em 2 camadas: flash branco + onda verde
 	var n1 := Node2D.new()
 	n1.set_script(ExplosaoScript)
+	n1.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(n1)
 	n1.call("setup", pos, Color(0.35, 1.0, 0.55), 85.0)
 	var n2 := Node2D.new()
 	n2.set_script(ExplosaoScript)
+	n2.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(n2)
 	n2.call("setup", pos, Color(0.9, 1.0, 0.92), 40.0)
 	# SEM SOM: a explosao verde da caixa era o outro estrondo duplicado
@@ -1719,6 +1767,9 @@ func _process(delta: float) -> void:
 	_colisoes()
 	_colisoes_misseis()
 	_limpar_listas()
+	# o HUD so redesenha o icone do escudo quando o VALOR muda (o proprio
+	# hud.gd compara e sai cedo). Antes esta chamada escrevia 5 uniforms
+	# de shader 60x/s sem nenhuma mudanca real.
 	hud.atualizar(pontos, vidas, escudo)
 	if boss != null and is_instance_valid(boss):
 		hud.call("boss_vida", int(boss.get("hp")), int(boss.get("hp_max")))
@@ -1731,9 +1782,6 @@ func _process(delta: float) -> void:
 		cam.offset = Vector2(randf_range(-sh, sh), randf_range(-sh, sh))
 	if player != null and is_instance_valid(player):
 		player.set("escudo_val", escudo)
-	# invencivel do player cai junto
-	if player != null and player.get("invencivel") == null:
-		pass
 
 func _colisoes() -> void:
 	# tiro amigo x inimigo (normal dano 1, super dano 10 perfurante)
@@ -1970,12 +2018,30 @@ func _dano_no_player(qtd: float) -> void:
 		player.visible = true
 
 func _limpar_listas() -> void:
-	tiros = tiros.filter(func(x): return is_instance_valid(x))
-	tiros_inimigos = tiros_inimigos.filter(func(x): return is_instance_valid(x))
-	inimigos = inimigos.filter(func(x): return is_instance_valid(x))
-	armas = armas.filter(func(x): return is_instance_valid(x))
-	feixes = feixes.filter(func(x): return is_instance_valid(x))
-	misseis = misseis.filter(func(x): return is_instance_valid(x))
+	# So filtra a lista se alguma referencia morreu. (filter() aloca um
+	# array novo TODA FRAME; com 6 listas x 60 fps sao 360 alocacoes/s
+	# so de limpeza, mesmo com tudo vivo). A checagem vem ANTES e o
+	# filtro so acontece quando precisa.
+	if _precisa_limpar(tiros):
+		tiros = tiros.filter(func(x): return is_instance_valid(x))
+	if _precisa_limpar(tiros_inimigos):
+		tiros_inimigos = tiros_inimigos.filter(func(x): return is_instance_valid(x))
+	if _precisa_limpar(inimigos):
+		inimigos = inimigos.filter(func(x): return is_instance_valid(x))
+	if _precisa_limpar(armas):
+		armas = armas.filter(func(x): return is_instance_valid(x))
+	if _precisa_limpar(feixes):
+		feixes = feixes.filter(func(x): return is_instance_valid(x))
+	if _precisa_limpar(misseis):
+		misseis = misseis.filter(func(x): return is_instance_valid(x))
+
+
+# true se ALGUM item da lista ja foi liberado (node destruido)
+func _precisa_limpar(lst: Array) -> bool:
+	for x in lst:
+		if not is_instance_valid(x):
+			return true
+	return false
 
 func _mostrar_gameover(delta: float) -> void:
 	gameover_anim += delta
@@ -2058,7 +2124,7 @@ func _mostrar_gameover(delta: float) -> void:
 			c.modulate.a = minf(1.0, maxf(0.0, gameover_anim - 0.6) * 1.6)
 
 func _reiniciar() -> void:
-	get_tree().paused = false
+	_despausar_tudo()
 	Engine.time_scale = 1.0
 	trauma = 0.0
 	hitstop_id += 1
@@ -2168,7 +2234,7 @@ func _reiniciar() -> void:
 		musica.call("trocar_para_normal")
 
 func _ir_para_menu() -> void:
-	get_tree().paused = false
+	_despausar_tudo()
 	if pause_layer != null:
 		pause_layer.visible = false
 	# limpa campo e mostra menu simples com a mesma fonte horror

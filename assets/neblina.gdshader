@@ -16,10 +16,9 @@ uniform vec3 cor_luz : source_color = vec3(0.82, 1.0, 0.92);
 uniform float forca : hint_range(0.0, 2.0) = 1.0;
 uniform float opacidade : hint_range(0.0, 1.0) = 0.80;
 
+// hash barato: 1 sin + 1 dot (antes: 2 fract + 1 dot + 1 mul)
 float hash21(vec2 p) {
-	p = fract(p * vec2(123.34, 456.21));
-	p += dot(p, p + 45.32);
-	return fract(p.x * p.y);
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
 
 float vnoise(vec2 p) {
@@ -60,9 +59,10 @@ void fragment() {
 	// O scroll do fundo entra multiplicado por 45 (px/s do cenario).
 	float n1 = fbm(vec2(uv.x * 2.1 + scroll * 0.0013,
 		uv.y * 3.4 - tempo * 0.025 - scroll * 0.0062));
-	// camada 2: contra-deriva, mais fina e mais rapida
-	float n2 = fbm(vec2(uv.x * 4.3 + 19.7 - scroll * 0.0016,
-		uv.y * 6.1 - tempo * 0.045 - scroll * 0.0140));
+	// camada 2: reamostragem barata do mesmo ruido (1 vnoise) em escala
+	// e offset diferentes, com contra-deriva mais fina e mais rapida
+	float n2 = vnoise(vec2(uv.x * 4.3 + 19.7 - scroll * 0.0016,
+		uv.y * 6.1 - tempo * 0.045 - scroll * 0.0140)) * 0.875;
 
 	float f = n1 * 0.62 + n2 * 0.38;
 	// o fbm de 3 oitavas tem media ~0.44 e maximo ~0.875: normaliza pra
@@ -70,14 +70,15 @@ void fragment() {
 	// nevoa fica invisivel.
 	f /= 0.875;
 	// veios: cristas do ruido realçadas (a nevoa ganha filamentos)
-	float veio = pow(clamp(1.0 - abs(f - 0.52) * 2.6, 0.0, 1.0), 2.0);
+	float w = clamp(1.0 - abs(f - 0.52) * 2.6, 0.0, 1.0);
+	float veio = w * w;
 
 	// densidade: a parte alta do ruido vira nevoa de verdade
 	float dens = smoothstep(0.34, 0.78, f);
 
 	// gradiente vertical: mais nevoa embaixo, o topo e mais limpo
 	float grad = mix(0.30, 1.0, smoothstep(0.05, 0.95, uv.y));
-	// SEM clareira central: qualquer atenuao localizada (smoothstep ou
+	// SEM clareira central: qualquer atenuacao localizada (smoothstep ou
 	// gaussiana) desenhava um circulo visivel no meio da tela — a nevoa
 	// e uniforme e o jogador le a acao normalmente.
 	dens *= mix(0.55, 1.0, grad);

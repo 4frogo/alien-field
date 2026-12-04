@@ -208,8 +208,20 @@ func _gerar_pickup() -> AudioStreamWAV:
 func _tocar(s: AudioStream, pitch: float = 1.0, vol_db: float = -14.0) -> void:
 	if s == null:
 		return
-	var p: AudioStreamPlayer = players[idx]
-	idx = (idx + 1) % players.size()
+	# Antes: sempre pegava o proximo player da rotacao, sem checar se ele
+	# ainda estava tocando. Com 8 players e varias explosoes no mesmo
+	# frame, cada som novo CORTAVA o anterior no meio.
+	# Agora: prefere um player livre; so recicla se todos estiverem busy.
+	var p: AudioStreamPlayer = null
+	for i in players.size():
+		var cand: AudioStreamPlayer = players[(idx + i) % players.size()]
+		if not cand.playing:
+			p = cand
+			idx = (idx + i + 1) % players.size()
+			break
+	if p == null:
+		p = players[idx]
+		idx = (idx + 1) % players.size()
 	p.stream = s
 	p.pitch_scale = pitch * randf_range(0.95, 1.05)
 	p.volume_db = vol_db

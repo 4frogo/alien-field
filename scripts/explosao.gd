@@ -13,6 +13,22 @@ var rng := RandomNumberGenerator.new()
 var fogo: Sprite2D = null
 var fogo_mat: ShaderMaterial = null
 
+# Textura 4x4 branca usada pelo shader de fogo. Antes cada explosao
+# criava a SUA (Image.create + ImageTexture.create_from_image): o
+# jogador atira 3 vezes por rajada e o jogo faz varias explosoes por
+# segundo, entao eram dezenas de ImageTexture nova por segundo (cada
+# uma com upload de textura para a GPU). Uma unica textura estatica
+# resolve: o shader so precisa de um quad com pixels brancos.
+static var _tex_branca: ImageTexture = null
+
+static func _textura_branca() -> ImageTexture:
+	if _tex_branca == null:
+		var img := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+		img.fill(Color(1, 1, 1, 1))
+		_tex_branca = ImageTexture.create_from_image(img)
+	return _tex_branca
+
+
 func _criar_fogo() -> void:
 	# fallback seguro: se o shader nao existir, o desenho antigo assume
 	if not ResourceLoader.exists("res://assets/explosao_fogo.gdshader"):
@@ -23,10 +39,9 @@ func _criar_fogo() -> void:
 		fogo_mat = null
 		return
 	fogo = Sprite2D.new()
-	# textura 1x1 branca: o shader gera tudo, so precisa de um quad
-	var img := Image.create(4, 4, false, Image.FORMAT_RGBA8)
-	img.fill(Color(1, 1, 1, 1))
-	fogo.texture = ImageTexture.create_from_image(img)
+	# textura 1x1 branca (compartilhada): o shader gera tudo, so precisa
+	# de um quad
+	fogo.texture = _textura_branca()
 	fogo.material = fogo_mat
 	fogo.centered = true
 	fogo.z_index = 1
@@ -41,9 +56,20 @@ func setup(p: Vector2, p_cor: Color, p_tam: float) -> void:
 	tamanho = p_tam
 	dur = 0.55 + p_tam / 220.0 # grande dura mais
 	rng.seed = randi()
+	# CUSTO POR EXPLOSAO: 24 faiscas + 10 brasas + 7 fumacas + 8 detritos =
+	# 49 particulas, todas atualizadas e desenhadas TODO FRAME (e sao
+	# desenhadas como 2 primitivas cada: ~100 draw calls por explosao).
+	# No web isso e cortado pela metade. A explosao continua visualmente
+	# igual (o shader de fogo e o sprite principal sao os que dao a
+	# leitura); so a espuma de particulas fica mais esparsa.
+	var web := OS.has_feature("web")
+	var n_faiscas := 12 if web else 24
+	var n_brasas := 5 if web else 10
+	var n_fumaca := 4 if web else 7
+	var n_detritos := 5 if web else 8
 	# 24 faiscas rapidas
-	for i in 24:
-		var ang := TAU * float(i) / 24.0 + rng.randf_range(-0.2, 0.2)
+	for i in n_faiscas:
+		var ang := TAU * float(i) / float(n_faiscas) + rng.randf_range(-0.2, 0.2)
 		var spd := rng.randf_range(70.0, 330.0) * (0.6 + p_tam / 70.0)
 		faiscas.append({
 			"p": Vector2.ZERO,
@@ -53,7 +79,7 @@ func setup(p: Vector2, p_cor: Color, p_tam: float) -> void:
 			"w": rng.randf_range(1.5, 3.5),
 		})
 	# 10 brasas lentas que sobem
-	for i in 10:
+	for i in n_brasas:
 		faiscas.append({
 			"p": Vector2(rng.randf_range(-8, 8), rng.randf_range(-8, 8)),
 			"v": Vector2(rng.randf_range(-25, 25), rng.randf_range(-90, -30)),
@@ -62,7 +88,7 @@ func setup(p: Vector2, p_cor: Color, p_tam: float) -> void:
 			"w": rng.randf_range(1.0, 2.0),
 		})
 	# 7 fumacas
-	for i in 7:
+	for i in n_fumaca:
 		var ang2 := rng.randf_range(0.0, TAU)
 		fumaca.append({
 			"p": Vector2(cos(ang2), sin(ang2)) * rng.randf_range(4.0, 14.0),
@@ -73,7 +99,7 @@ func setup(p: Vector2, p_cor: Color, p_tam: float) -> void:
 		})
 
 # 8 detritos girando (estilhacos solidos)
-	for i in 8:
+	for i in n_detritos:
 		var ad := rng.randf_range(0.0, TAU)
 		detritos.append({
 			"p": Vector2.ZERO,

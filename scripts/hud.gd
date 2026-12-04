@@ -17,6 +17,9 @@ var bar_boss: Control
 # pisca branca por um instante (feedback de hit no HUD).
 var _boss_last := 1.0
 var _pulse := 0.0
+# ultimo valor de escudo recebido: evita reescrever uniforms do shader
+# do icone 60x/s sem mudanca nenhuma
+var _escudo_ultimo := -1.0
 
 var verde := Color(0.25, 1.0, 0.45)
 var verde_escuro := Color(0.1, 0.6, 0.25)
@@ -97,6 +100,13 @@ func atualizar(pontos: int, vidas: int, escudo: float) -> void:
 	# sem uso.
 	_pontos_atual = pontos
 	_vidas_atual = vidas
+	# So avisa o icone quando o escudo MUDA. Antes isso rodava todo frame
+	# (60x/s) escrevendo 5 uniforms de shader e disparando um lerp sem
+	# necessidade nenhuma — o icone do escudo e um shader pesado, e o
+	# trabalho de setar uniform so importa quando o valor muda.
+	if is_equal_approx(escudo, _escudo_ultimo):
+		return
+	_escudo_ultimo = escudo
 	icone_escudo.call("definir", escudo, 100.0)
 
 func boss_vida(hp: int, hp_max: int) -> void:

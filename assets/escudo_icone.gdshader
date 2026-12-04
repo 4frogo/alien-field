@@ -48,11 +48,16 @@ float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
 
+// hash 1D barato (1 sin) para serrilhados
+float hash11(float x) {
+	return fract(sin(x * 127.1) * 43758.5453);
+}
+
 // arco eletrico: trilho serpenteante + serrilhado ruidoso
 float arco(vec2 uv, float t, float seed) {
 	float trilho = 0.5 + 0.30 * sin(uv.x * (6.0 + seed * 5.0) + seed * 17.0
 		+ t * (4.5 + seed * 3.0));
-	float serril = (hash(vec2(floor(uv.x * 30.0 + t * 26.0), seed * 91.0)) - 0.5) * 0.16;
+	float serril = (hash11(floor(uv.x * 30.0 + t * 26.0) + seed * 91.0) - 0.5) * 0.16;
 	return abs(uv.y - trilho - serril);
 }
 
@@ -86,33 +91,34 @@ void fragment() {
 	float fx = nivel + onda * (0.30 + 0.70 * (1.0 - nivel));
 	float liq = smoothstep(fx + 0.006, fx - 0.004, uva.x);
 
-	// ---- PARTICULAS de plasma: 2 escalas fervendo dentro do liquido ----
+	// ---- PARTICULAS de plasma: 1 camada com grid maior (verde+vermelha fervendo) ----
 	float dens = 0.0;
 	vec3 cor_dens = vec3(0.0);
-	for (int camada = 0; camada < 2; camada++) {
-		float fc = float(camada);
-		vec2 grade = mix(vec2(30.0, 15.0), vec2(46.0, 23.0), fc);
-		vec2 p = uva * grade
-			+ vec2(tempo * (0.10 + 0.13 * fc), tempo * 0.045 * fc);
+	{
+		vec2 grade = vec2(36.0, 18.0);
+		vec2 p = uva * grade + vec2(tempo * 0.115, tempo * 0.050);
 		vec2 cid = floor(p);
 		vec2 lf = fract(p) - 0.5;
-		vec2 off = vec2(hash(cid + 7.0 + fc * 3.1),
-			hash(cid + 13.0 - fc * 2.3)) - 0.5;
-		// fervura: cada particula treme no lugar
-		vec2 tremer = vec2(sin(tempo * 5.3 + hash(cid) * 40.0),
+		float h0 = hash(cid);
+		float h1 = hash(cid + 7.0);
+		float h2 = hash(cid + 13.0);
+		float h3 = hash(cid + 5.0);
+		float h4 = hash(cid + 9.0);
+		vec2 off = vec2(h1, h2) - 0.5;
+		// fervura: cada particula treme no lugar (reusa hash direto como seed)
+		vec2 tremer = vec2(sin(tempo * 5.3 + h3 * 40.0),
 			cos(tempo * 4.7 + hash(cid + 3.0) * 40.0)) * 0.13;
 		float dd = length(lf - off * 0.72 - tremer);
-		float tam = 0.15 + 0.20 * hash(cid + 5.0);
+		float tam = 0.15 + 0.20 * h3;
 		float nucleo = smoothstep(tam, tam * 0.35, dd);
 		float halo = smoothstep(tam * 2.6, tam * 0.5, dd) * 0.42;
 		// verde ou vermelha (~26%); CRITICO empurra a mistura pro vermelho
 		vec3 cp = mix(cor_liq, cor_crit,
-			step(0.74 - 0.45 * critico, hash(cid + 9.0)));
+			step(0.74 - 0.45 * critico, h4));
 		cp = mix(cp, cor_part, nucleo * 0.5);
 		float brl = nucleo + halo;
-		// a particula mais viva da celula vence a mistura de cor
-		cor_dens = mix(cor_dens, cp, step(dens, brl));
-		dens = max(dens, brl);
+		dens = brl;
+		cor_dens = cp;
 	}
 
 	// corpo: leito fraco do liquido, mais vivo perto da frente
@@ -220,16 +226,21 @@ void fragment() {
 		// particulas: nascem do volume do liquido e voam pelo ar
 		vec2 pc = uva * vec2(34.0, 17.0);
 		vec2 cid = floor(pc);
-		vec2 rnd = vec2(hash(cid + 1.1), hash(cid + 4.7)) - 0.5;
-		float dist = 0.35 + 0.85 * hash(cid + 8.3);
-		vec2 origem = vec2(hash(cid + 12.9) * nivel_exp - 0.5,
-			(hash(cid + 15.3) - 0.5) * 0.34);
+		// 5 hashes por celula (era 7): os valores derivados reusam os mesmos
+		float h1 = hash(cid + 1.1);
+		float h2 = hash(cid + 4.7);
+		float h3 = hash(cid + 8.3);
+		float h4 = hash(cid + 12.9);
+		float h5 = hash(cid + 15.3);
+		vec2 rnd = vec2(h1, h2) - 0.5;
+		float dist = 0.35 + 0.85 * h3;
+		vec2 origem = vec2(h4 * nivel_exp - 0.5, (h5 - 0.5) * 0.34);
 		vec2 pos = origem + rnd * vec2(2.0, 3.4) * dist * ex;
 		pos.y += 0.55 * ex * ex; // cai no ar
 		vec2 dp = (uva - vec2(0.5) - pos) * vec2(1.0, 2.0);
-		float tam = (0.020 + 0.030 * hash(cid + 20.7)) * (1.0 - ex * 0.55);
+		float tam = (0.020 + 0.030 * fract(h1 * 91.7 + h2 * 13.3)) * (1.0 - ex * 0.55);
 		float part = smoothstep(tam, tam * 0.35, length(dp));
-		float vivas = step(hash(cid + 26.1), 0.72); // so 72% viram particula
+		float vivas = step(fract(h2 * 57.1 + h3 * 31.9), 0.72); // so 72% viram particula
 		part *= vivas * (1.0 - ex) * (1.0 - ex);
 		vec3 cor_p = mix(cor_liq, cor_crit, step(0.6, hash(cid + 31.0)));
 		cor_p = mix(cor_p, cor_part, clamp(0.75 - ex, 0.0, 1.0));

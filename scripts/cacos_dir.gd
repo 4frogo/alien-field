@@ -15,7 +15,10 @@ var cacos: Array = []
 
 func setup(p: Vector2, dir: Vector2, forte: bool = false) -> void:
 	position = p
-	var n := 9 if forte else 6
+	# No web: 5 cacos (era 6) e 7 na grande (era 9). Cada caco e 1
+	# poligono + 1 circle, mais o rastro da _draw_superaquecido.
+	var web := OS.has_feature("web")
+	var n := (7 if forte else 5) if web else (9 if forte else 6)
 	var ang0 := randf_range(0.0, TAU)
 	for i in n:
 		var ang := ang0 + (TAU / float(n)) * float(i) + randf_range(-0.45, 0.45)

@@ -87,9 +87,12 @@ func _criar_veu() -> ShaderMaterial:
 
 func _criar_parallax() -> void:
 	# 3 profundidades: o fundo lento e grande, o medio, o frontal rapido e pequeno
+	# 16 destrocos no web (era 26): cada um custa 2 draw calls, e essa
+	# camada roda TODO FRAME por baixo de tudo.
+	var qtd := 16 if OS.has_feature("web") else 26
 	var rng2 := RandomNumberGenerator.new()
 	rng2.seed = 90210
-	for i in 26:
+	for i in qtd:
 		var prof := float(i % 3)          # 0 lento, 1 medio, 2 rapido
 		parallax.append({
 			"pos": Vector2(rng2.randf_range(20, 520), rng2.randf_range(-200, 1000)),
@@ -247,6 +250,11 @@ func _atualiza_parallax(delta: float) -> void:
 func _draw_parallax() -> void:
 	# destrocos em 3 profundidades: quanto mais frontal, mais rapido, maior
 	# e mais claro (da sensacao de passar rapido pela camera)
+	# CUSTO: 26 destrocos x (1 poligono + 1 circle) = 52 draw calls por
+	# frame, todo frame, mesmo com o cenario ja cobrindo a tela. No web
+	# isso e metade do orcamento de draw calls do jogo. Reduzido para 16
+	# destrocos: a sensacao de parallax continua (as 3 profundidades com
+	# velocidades diferentes sao o que importa, nao a quantidade).
 	for p in parallax:
 		var pos: Vector2 = p["pos"]
 		var prof: int = int(p["prof"])
@@ -267,8 +275,10 @@ func _draw_parallax() -> void:
 
 func _atualiza_infinito(delta: float, resp: float) -> void:
 	# clima sutil: brasas lentas subindo (nada solido)
+	# No web: 26 brasas (era 42). Cada brasa e um draw_circle por frame.
+	var limite := 26 if OS.has_feature("web") else 42
 	spawn_t -= delta
-	if spawn_t <= 0 and poeira_inf.size() < 42:
+	if spawn_t <= 0 and poeira_inf.size() < limite:
 		spawn_t = 0.35
 		poeira_inf.append({
 			"pos": Vector2(rng_inf.randf_range(30, 510), -12.0),
@@ -280,7 +290,15 @@ func _atualiza_infinito(delta: float, resp: float) -> void:
 		})
 	for d in poeira_inf:
 		d["pos"] = (d["pos"] as Vector2) + Vector2(float(d["drift"]), float(d["spd"])) * delta
-	poeira_inf = poeira_inf.filter(func(x): return (x["pos"] as Vector2).y < 990.0)
+	# so filtra se alguma brasa saiu da tela. filter() aloca um array novo
+	# TODO FRAME mesmo com tudo dentro da tela.
+	var saiu := false
+	for d in poeira_inf:
+		if (d["pos"] as Vector2).y >= 990.0:
+			saiu = true
+			break
+	if saiu:
+		poeira_inf = poeira_inf.filter(func(x): return (x["pos"] as Vector2).y < 990.0)
 	# METEOROS REMOVIDOS (pedido do jogador): eram as linhas finas com um
 	# ponto brilhante na ponta, que pareciam riscos na tela. Nao ha mais
 	# meteoros no cenario.

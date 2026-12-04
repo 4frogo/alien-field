@@ -12,6 +12,9 @@ const SHADERS := {
 }
 
 var tipo := "small" # small | guard | boss | bonus | bonus2
+# true no navegador (celular): ativa os cortes de custo dos efeitos
+# caros do chefe (craquelado dos raios).
+var _web := OS.has_feature("web")
 var hp := 9
 var hp_max := 9
 var tempo := 0.0
@@ -696,7 +699,13 @@ func _draw_boss_raios() -> void:
 		# 5) pulsos de energia do casco ate a ponta
 		_draw_pulsos_raio(pts, a)
 		# 6) craquelado: arcos eletricos saltando do raio
-		_draw_craquelado_raio(pts, a)
+		# CUSTO: o craquelado e o item mais caro do chefe (por raio: 2 arcos
+		# x 4 segmentos, cada ponta com um _hash_f = sin()). Com 5-7 raios
+		# sao ~56 draw_line por frame so nisso. No web cai pela metade:
+		# 1 arco com 3 segmentos em vez de 2 arcos com 4. O efeito (faisca
+		# saltando no raio) continua visivel.
+		if not _web:
+			_draw_craquelado_raio(pts, a)
 		# 7) brilho onde o raio nasce (no casco) e na ponta
 		var raiz := pts[0]
 		var ponta := pts[pts.size() - 1]
@@ -722,7 +731,11 @@ func _draw_pulsos_raio(pts: PackedVector2Array, a: float) -> void:
 # Craquelado: arcos eletricos curtos saltando do raio pro lado, como
 # descarga estatica. O caminho muda a cada ciclo (flicker).
 func _draw_craquelado_raio(pts: PackedVector2Array, a: float) -> void:
-	for i in 2:
+	# No web: 1 arco e 3 segmentos (era 2 arcos x 4). Menos draw_line,
+	# mesmo efeito percebido.
+	var n_arcos := 1 if _web else 2
+	var n_seg := 3 if _web else 4
+	for i in n_arcos:
 		var semente := float(i) * 7.31 + float(pts.size()) * 1.7
 		var f := fmod(tempo * (0.55 + 0.25 * float(i)) + semente, 1.0)
 		var base := _ponto_poly(pts, f)
@@ -735,8 +748,8 @@ func _draw_craquelado_raio(pts: PackedVector2Array, a: float) -> void:
 		var comp := 12.0 + 20.0 * _hash_f(semente + floor(tempo * 6.0) * 3.7)
 		var ponta := base + perp * lado * comp + dir * 10.0
 		var anterior := base
-		for s in range(1, 5):
-			var t := float(s) / 4.0
+		for s in range(1, n_seg + 1):
+			var t := float(s) / float(n_seg)
 			var pt := base.lerp(ponta, t) + perp * lado * (_hash_f(semente * 2.3 + float(s) * 1.9 + floor(tempo * 15.0)) - 0.5) * 11.0
 			draw_line(anterior, pt, Color(1.0, 0.55, 0.18, 0.5 * a), 1.6, true)
 			anterior = pt

@@ -83,7 +83,7 @@ func _process(delta: float) -> void:
 	if flash > 0.0:
 		flash = maxf(0.0, flash - delta * 3.2)
 		queue_redraw()
-	if liquido:
+	if liquido and visible:
 		queue_redraw()
 
 
@@ -215,9 +215,11 @@ func _desenha_moderno() -> void:
 	if fra <= 0.004:
 		return
 
-	# o preenchimento nunca fica menor que a altura, senao o arredondamento
-	# vira um ponto e a barra parece quebrada
-	var wf: float = maxf(h, w * fra)
+	# O preenchimento acompanha a largura REAL da barra. Antes era
+	# maxf(h, w*fra): com h=16 e w=300, uma barra a 2% desenhava 16px
+	# (5,3%) em vez de 6px — a barra mentia perto do zero. O piso de 2px
+	# so evita o fill sumir de todo.
+	var wf: float = maxf(2.0, w * fra)
 	var cc: Color = cor.lerp(Color(1, 1, 1), 0.08)
 	if flash > 0.0:
 		cc = cc.lerp(Color(1, 0.82, 0.82), flash * 0.65)

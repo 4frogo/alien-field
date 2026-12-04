@@ -17,6 +17,10 @@ var _nivel_exp := 1.0
 var _mat: ShaderMaterial = null
 var _tex: Texture2D = null
 var _arte_rect := Vector4(0.0, 0.5, 1.0, 0.5)
+# cache dos uniforms ja enviados: evita reescrever valor identico
+var _nivel_env := -1.0
+var _crit_env := -1.0
+var _expl_env := -1.0
 
 # PELE VERDE (nave padrao) e PELE ROXA (nave VIOLET). A roxa usa
 # moldura escudo roxo.png (1254x1254, quadrada, com ALPHA) no quadrado
@@ -95,16 +99,28 @@ func _process(delta: float) -> void:
 		if _exp_t > 1.1:
 			_exp_t = -1.0
 		else:
-			ex = clampf(_exp_t / 0.95, 0.0, 1.0)
+			# Sobe ate 1.0 em 0.95s e depois APAGA suavemente ate 1.1s.
+			# Antes o uniform voltava de 1.0 para 0.0 num unico frame (a
+			# explosao sumia de estalo, sem fade).
+			ex = clampf(_exp_t / 0.95, 0.0, 1.0) * (1.0 - smoothstep(0.95, 1.1, _exp_t))
 	# critico: ultimo quarto (25 de 100) -> particulas vermelhas + pulso
 	var nv := clampf(valor / _vmax, 0.0, 1.0)
 	var crit := smoothstep(0.36, 0.27, nv) * (1.0 if nv >= 0.01 else 0.0)
 	if _mat != null:
 		_mat.set_shader_parameter("tempo", _t)
-		_mat.set_shader_parameter("nivel", valor)
-		_mat.set_shader_parameter("critico", crit)
-		_mat.set_shader_parameter("explosao", ex)
-		_mat.set_shader_parameter("nivel_exp", _nivel_exp)
+		# so escreve o uniform quando o VALOR muda. `nivel` so muda quando
+		# o jogador leva dano (raro); escrever todo frame num shader
+		# pesado e desperdicio de CPU.
+		if not is_equal_approx(valor, _nivel_env):
+			_nivel_env = valor
+			_mat.set_shader_parameter("nivel", valor)
+		if not is_equal_approx(crit, _crit_env):
+			_crit_env = crit
+			_mat.set_shader_parameter("critico", crit)
+		if not is_equal_approx(ex, _expl_env):
+			_expl_env = ex
+			_mat.set_shader_parameter("explosao", ex)
+			_mat.set_shader_parameter("nivel_exp", _nivel_exp)
 
 
 func _draw() -> void:

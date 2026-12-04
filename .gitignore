@@ -17,3 +17,6 @@ dbg_*.txt
 *.tmp
 docs/*.import
 web/*.import
+
+# Permissoes locais do Claude (nao versionar)
+.claude/settings.local.json

@@ -53,7 +53,10 @@ func setup(p: Vector2, tex: Texture2D, p_tam: float, p_forte: bool = false, p_gi
 	_glow.scale = _spr.scale
 	rotation = randf_range(0.0, TAU)
 
-	var n: int = 26 if forte else 13
+	# No web: 9 faiscas (era 13) e 20 na grande (era 26). Cada faisca sao
+	# 2 primitivas (line + circle) atualizadas todo frame.
+	var web := OS.has_feature("web")
+	var n: int = (20 if forte else 9) if web else (26 if forte else 13)
 	for i in n:
 		var a: float = rng.randf_range(0.0, TAU)
 		_sparks.append({

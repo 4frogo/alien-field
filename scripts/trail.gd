@@ -15,10 +15,17 @@ var intensidade := 0.0     # 0 parado, 1 no maximo
 var _buf: Array[Vector2] = []
 var _idade: Array[float] = []
 
+# No web (celular) o rastro e desenhado com menos segmentos: cada
+# segmento custa 3 poligonos (halo + corpo + nucleo) e 26 segmentos
+# dariam 78 draw calls SÓ do rastro, todo frame. Cortar os segmentos
+#some a fita, nao muda a leitura do rastro.
+var _passo := 1
+
 
 func _ready() -> void:
 	z_index = -1
 	set_process(true)
+	_passo = 2 if OS.has_feature("web") else 1
 
 
 func _process(delta: float) -> void:
@@ -47,9 +54,14 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if _buf.size() < 2:
 		return
-	for i in _buf.size() - 1:
+	# salto de _passo: no web desenha 1 segmento e pula o proximo, o que
+	# corta pela metade os draw calls sem deixar buracos visiveis (a fita
+	# ainda e continua, so com menos amostras).
+	for i in range(_buf.size() - 1):
+		if _passo > 1 and (i % _passo) != 0:
+			continue
 		var a: Vector2 = _buf[i]
-		var b: Vector2 = _buf[i + 1]
+		var b: Vector2 = _buf[mini(i + _passo, _buf.size() - 1)]
 		var t: float = clampf(1.0 - _idade[i] / VIDA, 0.0, 1.0)
 		if t <= 0.01:
 			continue

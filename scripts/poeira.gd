@@ -8,7 +8,11 @@ var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	rng.seed = 4242
-	for i in 90:
+	# No web: 45 particulas (era 90). A poeira da transicao e uma camada
+	# temporaria (so aparece na travessia do portal) e cada partícula e um
+	# draw_circle por frame.
+	var n := 45 if OS.has_feature("web") else 90
+	for i in n:
 		poeira.append({
 			"p": Vector2(rng.randf_range(0, 540), rng.randf_range(0, 960)),
 			"v": rng.randf_range(25.0, 70.0),

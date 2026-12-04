@@ -33,6 +33,12 @@ func _t(c: Color) -> Color:
 # conforme sobem. Depois eles serpenteiam e se cruzam (entrelacados).
 const ABERTURA := 52.0   # quanto o leque abre ate a largura final
 const SEG := 34          # segmentos por raio
+# No web o super tiro desenha menos segmentos por raio (34 -> 22) e menos
+# helicitos. Cada ponto de polyline vira geometria na GPU: 3 raios x 5
+# camadas x 35 pontos = ~525 vertices so no corpo do raio, todo frame,
+# durante os 2 segundos do super. O desenho continua serpenteante (a
+# curva e reamostrada, nao fica uma linha reta).
+static var _web := OS.has_feature("web")
 
 # O shader de tremor eletrico (feixe_super.gdshader) fica DESLIGADO: em
 # blend_add ele soma as 5 camadas verdes e satura o raio pra branco.
@@ -174,11 +180,12 @@ func _draw() -> void:
 		alvo = Vector2(0, -620)
 
 	# ---- monta os 3 caminhos uma vez e reaproveita pra todas as camadas
+	var nseg := 22 if _web else SEG
 	var caminhos: Array = []
 	for i in 3:
 		var pts := PackedVector2Array()
-		for s in range(SEG + 1):
-			pts.append(_ponto(i, float(s) / float(SEG)))
+		for s in range(nseg + 1):
+			pts.append(_ponto(i, float(s) / float(nseg)))
 		caminhos.append(pts)
 
 	for i in 3:
@@ -187,19 +194,28 @@ func _draw() -> void:
 		var pulsa: float = 0.85 + 0.15 * sin(age * 13.0 + fase)
 
 		# --- 5 camadas: da mais larga/fraca pra mais fina/quente
-		draw_polyline(pts, _t(Color(0.05, 0.60, 0.18, 0.12 * pulsa)), 42.0, true)
-		draw_polyline(pts, _t(Color(0.08, 0.90, 0.26, 0.24 * pulsa)), 26.0, true)
-		draw_polyline(pts, _t(Color(0.18, 1.00, 0.34, 0.55 * pulsa)), 15.0, true)
-		draw_polyline(pts, _t(Color(0.45, 1.00, 0.52, 0.85 * pulsa)), 7.0, true)
-		draw_polyline(pts, _t(Color(0.88, 1.00, 0.80, 0.95 * pulsa)), 2.6, true)
+		# No web: 3 camadas em vez de 5. As 2 mais largas sao halos
+		# translucidos grossos — no mobile elas custam mais fill-rate do
+		# que agregam em leitura. O nucleo branco e a borda viva ficam.
+		if _web:
+			draw_polyline(pts, _t(Color(0.18, 1.00, 0.34, 0.55 * pulsa)), 15.0, true)
+			draw_polyline(pts, _t(Color(0.45, 1.00, 0.52, 0.85 * pulsa)), 7.0, true)
+			draw_polyline(pts, _t(Color(0.88, 1.00, 0.80, 0.95 * pulsa)), 2.6, true)
+		else:
+			draw_polyline(pts, _t(Color(0.05, 0.60, 0.18, 0.12 * pulsa)), 42.0, true)
+			draw_polyline(pts, _t(Color(0.08, 0.90, 0.26, 0.24 * pulsa)), 26.0, true)
+			draw_polyline(pts, _t(Color(0.18, 1.00, 0.34, 0.55 * pulsa)), 15.0, true)
+			draw_polyline(pts, _t(Color(0.45, 1.00, 0.52, 0.85 * pulsa)), 7.0, true)
+			draw_polyline(pts, _t(Color(0.88, 1.00, 0.80, 0.95 * pulsa)), 2.6, true)
 
 		# --- helicitos electricos saltando em volta do raio
 		var rng := RandomNumberGenerator.new()
 		var passo := int(age / 0.05) + i * 37
 		rng.seed = passo * 977
-		for k in 5:
+		var n_hel := 3 if _web else 5
+		for k in n_hel:
 			var f: float = fmod(age * 0.85 + float(k) * 0.2 + float(i) * 0.33, 1.0)
-			var idx: int = clampi(int(f * float(SEG)), 0, SEG)
+			var idx: int = clampi(int(f * float(nseg)), 0, nseg)
 			var p: Vector2 = pts[idx]
 			var pulso2: float = sin(f * PI)
 			var r: float = 6.0 + 10.0 * rng.randf()
@@ -213,22 +229,22 @@ func _draw() -> void:
 		# --- nos de energia correndo pelo raio ate o alvo
 		for n in 3:
 			var f2: float = fmod(age * 1.15 + float(n) * 0.33 + float(i) * 0.15, 1.0)
-			var idx2: int = clampi(int(f2 * float(SEG)), 0, SEG)
+			var idx2: int = clampi(int(f2 * float(nseg)), 0, nseg)
 			var p2: Vector2 = pts[idx2]
 			var bal := sin(f2 * PI)
 			draw_circle(p2, 7.0 * bal + 2.0, _t(Color(0.20, 1.0, 0.34, 0.22 * bal)))
 			draw_circle(p2, 3.0 * bal + 1.0, _t(Color(0.85, 1.0, 0.85, 0.70 * bal)))
 
 		# --- a ponta sai do topo da tela: some em vez de "bater" em algo
-		var ponta: Vector2 = pts[SEG]
+		var ponta: Vector2 = pts[nseg]
 		for e2 in 4:
 			var t: float = 0.35 + 0.22 * float(e2)
-			var idx: int = clampi(int((1.0 - t) * float(SEG)), 0, SEG)
+			var idx: int = clampi(int((1.0 - t) * float(nseg)), 0, nseg)
 			var pp: Vector2 = pts[idx]
 			var ap: float = (1.0 - t) * 0.35 * pulsa
 			draw_circle(pp, (5.0 + 3.0 * t) * pulsa, _t(Color(0.35, 1.0, 0.45, ap)))
 		# faiscas se abrindo na saida
-		for r2 in 6:
+		for r2 in 4 if _web else 6:
 			var a3 := age * 2.4 + float(r2) * 1.05 + float(i)
 			var d3 := 14.0 + 10.0 * sin(age * 11.0 + float(r2))
 			draw_line(ponta, ponta + Vector2(cos(a3), sin(a3)) * d3,

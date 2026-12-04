@@ -64,6 +64,12 @@ var _bolha_escudo = null
 # tiro triplo). Fica atras do casco, como a chama de motor.
 var _aura_arma = null
 var _bbc: BackBufferCopy = null
+# textura radial compartilhada (bola de carga + aura de perigo)
+static var _tex_radial: ImageTexture = null
+# true quando roda no navegador (celular): marca os efeitos caros demais
+# para WebGL2 em aparelho real.
+static func _e_web() -> bool:
+	return OS.has_feature("web")
 # Distorcao de calor (heat haze) atras dos propulsores quando a nave se move
 var heat_haze: Sprite2D = null
 var thruster_particles: Array = []
@@ -125,6 +131,12 @@ func shuriken_restantes() -> int:
 	return shuriken_cargas
 
 func _fazer_textura_radial(tam: int = 128) -> ImageTexture:
+	# Textura COMPARTILHADA: antes esta funcao gerava 16 mil pixels em
+	# GDScript a CADA chamada, e ela era chamada 2x no _ready (a bola de
+	# carga e a aura de perigo) — mais o player recriava tudo a cada
+	# reinicio da partida. O gradiente radial nao muda nunca.
+	if _tex_radial != null:
+		return _tex_radial
 	var img := Image.create(tam, tam, false, Image.FORMAT_RGBA8)
 	var c := float(tam) / 2.0
 	for y in tam:
@@ -135,7 +147,8 @@ func _fazer_textura_radial(tam: int = 128) -> ImageTexture:
 			var a := clampf(1.0 - d, 0.0, 1.0)
 			a = pow(a, 1.4)
 			img.set_pixel(x, y, Color(1, 1, 1, a))
-	return ImageTexture.create_from_image(img)
+	_tex_radial = ImageTexture.create_from_image(img)
+	return _tex_radial
 
 func _ready() -> void:
 	position = Vector2(POS_COMBATE.x, ENTRADA_Y)
@@ -297,28 +310,42 @@ func iniciar_entrada() -> void:
 		_aura_arma = preload("res://scripts/aura_chama.gd").new()
 		add_child(_aura_arma)
 	# distorcao de calor (heat haze) atras dos propulsores, visivel so quando se move
-	_bbc = BackBufferCopy.new()
-	add_child(_bbc)
-	heat_haze = Sprite2D.new()
-	if ResourceLoader.exists("res://assets/heat_haze.gdshader"):
-		var hh := load("res://assets/heat_haze.gdshader") as Shader
-		var hm := ShaderMaterial.new()
-		hm.shader = hh
-		hm.set_shader_parameter("intensity", 0.0)
-		heat_haze.material = hm
-	# textura vazia pequena (apenas pra ter algo para renderizar o shader)
-	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	heat_haze.texture = ImageTexture.create_from_image(img)
-	heat_haze.position = Vector2(0, 40)  # atras da boca dos propulsores
-	heat_haze.scale = Vector2(2.0, 2.0)
-	heat_haze.visible = false
-	add_child(heat_haze)
+	# CUSTO NO WEB: o shader usa hint_screen_texture, que exige um
+	# BackBufferCopy — ou seja, uma COPIA DA TELA INTEIRA todo frame. Em
+	# WebGL2 no celular isso custa caro (bandwidth de framebuffer) e o
+	# efeito (uma distorcao sutil atras das chamas) nao compensa. No
+	# desktop continua ligado, onde o custo e irrelevante.
+	var usar_heat_haze := not _e_web()
+	if usar_heat_haze:
+		_bbc = BackBufferCopy.new()
+		add_child(_bbc)
+		heat_haze = Sprite2D.new()
+		if ResourceLoader.exists("res://assets/heat_haze.gdshader"):
+			var hh := load("res://assets/heat_haze.gdshader") as Shader
+			var hm := ShaderMaterial.new()
+			hm.shader = hh
+			hm.set_shader_parameter("intensity", 0.0)
+			heat_haze.material = hm
+		# textura vazia pequena (apenas pra ter algo para renderizar o shader)
+		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		heat_haze.texture = ImageTexture.create_from_image(img)
+		heat_haze.position = Vector2(0, 40)  # atras da boca dos propulsores
+		heat_haze.scale = Vector2(2.0, 2.0)
+		heat_haze.visible = false
+		add_child(heat_haze)
+	# no web heat_haze fica NULL: o _process ja checa `if heat_haze != null`,
+	# entao nem chega a tocar nele.
 	# --- Particulas de propulsor (chama verde + fumaca) ---
 	# na nave ROXA as particulas do rastro sao VIOLETA (mesmo tamanho
 	# do verde: so muda a cor)
 	var cor_part: Color = Color(0.72, 0.36, 1.0, 0.9) if Escolha.e_roxa() else Color(0.3, 1.0, 0.5, 0.9)
 	thruster_particles = []
+	# 5 bicos x 24 particulas = 120 particulas em 5 sistemas GPU, todo frame.
+	# No web isso vira 5 draw calls com o shader de particula (e o driver
+	# mobile e lento). Cortado pela metade no web: 12 por bico, e o desenho
+	# procedural da chama (_draw_propulsores) ja garante o visual.
+	var qtd_part: int = 12 if _e_web() else 24
 	for bp in _bicos_motor():
 		var gp := GPUParticles2D.new()
 		var mat := ParticleProcessMaterial.new()
@@ -332,7 +359,7 @@ func iniciar_entrada() -> void:
 		mat.color = cor_part
 		mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_POINT
 		gp.process_material = mat
-		gp.amount = 24
+		gp.amount = qtd_part
 		gp.lifetime = 0.5
 		gp.explosiveness = 0.0
 		gp.randomness = 0.4
@@ -342,18 +369,14 @@ func iniciar_entrada() -> void:
 		thruster_particles.append(gp)
 # escudo sem efeito visual: a nave ficou limpa para receber o novo modelo.
 # O no 'aura' e a funcao _draw_escudo_particulas foram desligados de proposito.
-	# escudo dissolvido: 110 microparticulas no anel 58-92 + 4 nos de energia
-	for i in 110:
-		var rol := randf()
-		pontos_energia.append({
-			"ang": randf_range(0.0, TAU),
-			"base": randf_range(58.0, 92.0),
-			"raio": 70.0,
-			"vel": randf_range(0.7, 1.8) * (1.0 if i % 2 == 0 else -1.0),
-			"tam": randf_range(1.0, 2.6),
-			"kind": 0 if rol < 0.6 else (1 if rol < 0.85 else 2),
-			"fase": randf_range(0.0, TAU),
-		})
+	# 110 microparticulas NO ANEL 58-92 + 4 nos de energia.
+	# CUSTO ZERO: o desenho do anel foi DESLIGADO de proposito (o escudo
+	# agora e a aura cosmica) e as funcoes _draw_escudo_* comecam com
+	# `return`. Manter 110 dicionarios vivos e atualizados todo frame era
+	# puro desperdicio no celular (web): 110 hashes + 110 escritas por
+	# frame, sem NENHUM pixel na tela. A lista fica vazia; se a arte do
+	# escudo voltar a ser desenhada, e so repor os pontos aqui.
+	pontos_energia.clear()
 
 func _process(delta: float) -> void:
 	shoot_cooldown -= delta
@@ -365,6 +388,9 @@ func _process(delta: float) -> void:
 	if escudo_sprite != null:
 		escudo_sprite.visible = false
 # escudo desligado (sem visual): nada a atualizar
+	# os pontos de energia do anel estao VAZIOS (ver _ready): o desenho do
+	# anel foi desligado de proposito. Antes este laco escrevia em 110
+	# dicionarios por frame sem desenhar nada.
 	for pt in pontos_energia:
 		pt["ang"] = float(pt["ang"]) + float(pt["vel"]) * delta
 		pt["raio"] = float(pt["base"]) + sin(tempo_escudo * 3.0 + float(pt["fase"])) * 4.0
@@ -780,22 +806,27 @@ func _draw_propulsores() -> void:
 		# --- halo suave: desenhado em ANEIS concentricos com alpha
 		# decrescente. Antes eram 2 draw_circle com alpha fixo, o que
 		# aparecia como um disco chapado em volta de cada motor.
+		# CUSTO: eram 5 aneis + 4 aneis internos = 9 circles so de halo por
+		# bico (45 no total, so no halo). Reduzido para 3 + 2 — o mesmo
+		# gradiente percebido, metade dos draw calls. Em web/mobile cada
+		# draw_circle e um comando de canvas com geometria propria.
 		var halo_r: float = larg * 2.4
 		var halo_c: Vector2 = bico + eixo * (comp * 0.18)
-		for anel in 5:
-			var fr := 1.0 - float(anel) / 5.0          # 1.0 -> 0.2
+		for anel in 3:
+			var fr := 1.0 - float(anel) / 3.0          # 1.0 -> 0.33
 			var a_h: float = (0.030 + 0.022 * fr) * cintila * ganho * vis
 			draw_circle(halo_c, halo_r * fr, _c_chama(Color(0.10, 0.95, 0.45, a_h)))
 		var halo2_r: float = larg * 1.5
 		var halo2_c: Vector2 = bico + eixo * (comp * 0.10)
-		for anel2 in 4:
-			var fr2 := 1.0 - float(anel2) / 4.0
+		for anel2 in 2:
+			var fr2 := 1.0 - float(anel2) / 2.0
 			var a_h2: float = (0.040 + 0.030 * fr2) * cintila * ganho * vis
 			draw_circle(halo2_c, halo2_r * fr2, _c_chama(Color(0.25, 1.0, 0.55, a_h2)))
 
 		# --- camadas da labareda, da mais larga pra mais brilhante ---
+		# 4 camadas -> 3: a camada mais larga (a mais apagada) e a que mais
+		# custa em fill-rate e menos se nota. Os 3 nucleosbrightes ficam.
 		var perfil := [
-			[1.00, 1.00, Color(0.05, 0.75, 0.30, 0.30)],
 			[0.74, 0.86, Color(0.18, 1.00, 0.45, 0.55)],
 			[0.46, 0.68, Color(0.55, 1.00, 0.62, 0.80)],
 			[0.22, 0.44, Color(0.88, 1.00, 0.90, 0.95)],
@@ -813,7 +844,7 @@ func _draw_propulsores() -> void:
 			]), cor)
 
 		# --- diamantes de choque flutuando na labareda ---
-		for d in 3:
+		for d in 2:
 			var dyq := comp * (0.30 + 0.28 * float(d))
 			var pulso := 0.55 + 0.45 * sin(t * 16.0 - dyq * 0.22 + fase)
 			var dw := larg * (0.60 - 0.13 * float(d)) * (0.8 + 0.2 * pulso)
@@ -824,7 +855,7 @@ func _draw_propulsores() -> void:
 			]), _c_chama(Color(0.75, 1.0, 0.85, 0.30 * pulso * vis)))
 
 		# --- faiscas subindo e se apagando ---
-		for s in 4:
+		for s in 2:
 			var ciclo := fmod(t * 1.7 + float(s) * 0.25 + fase * 0.15, 1.0)
 			var sa := (1.0 - ciclo) * 0.85 * vis
 			var lateral := sin(float(s) * 2.1 + fase) * larg * 0.9 + ciclo * ciclo * 5.0 * sin(fase + t)
@@ -835,7 +866,6 @@ func _draw_propulsores() -> void:
 		# --- boca do motor acesa (mais quente quanto mais ganho) ---
 		draw_circle(bico, 4.4 * vis, _c_chama(Color(0.10, 0.55, 0.22, 0.9 * vis)))
 		draw_circle(bico, 2.7 * vis, _c_chama(Color(0.45, 1.0, 0.60, 0.95 * vis)))
-		draw_circle(bico, 1.4 * ganho * vis, _c_chama(Color(0.92, 1.0, 0.95, clampf(cintila * ganho * vis, 0.0, 1.0))))
 
 func _chama_motor(bico: Vector2) -> void:
 	# labareda do propulsor pra tras (+y) com tremor

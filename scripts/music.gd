@@ -4,20 +4,50 @@ extends Node
 
 var player: AudioStreamPlayer
 
+# O .import dos ogg/mp3 vem com loop=false, entao a faixa tocava UMA vez e
+# o jogo ficava mudo pelo resto da partida. Aqui forcamos o loop no runtime
+# e ainda religamos a faixa no sinal `finished` (rede de seguranca para
+# formatos que nao aceitam loop nativo, como AudioStreamWAV sem loop_end).
+func _tocar(stream: AudioStream) -> void:
+	if stream == null:
+		return
+	_ativar_loop(stream)
+	player.stream = stream
+	player.play()
+
+func _ativar_loop(s: AudioStream) -> void:
+	if s is AudioStreamOggVorbis:
+		s.loop = true
+		s.loop_offset = 0.0
+	elif s is AudioStreamMP3:
+		s.loop = true
+	elif s is AudioStreamWAV:
+		var w := s as AudioStreamWAV
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_begin = 0
+		if w.loop_end <= 0:
+			var bytes_por_amostra := 2 if w.format == AudioStreamWAV.FORMAT_16_BITS else 1
+			w.loop_end = w.data.size() / bytes_por_amostra
+
 func _ready() -> void:
 	player = AudioStreamPlayer.new()
 	player.bus = "Master"
 	player.volume_db = -14.0   # som da musica abaixado pra ~20%
 	add_child(player)
+	player.finished.connect(_replay)
+
+# Metodo nomeado (e nao lambda) para nao criar um ciclo de referencia
+# entre o node e o proprio callback.
+func _replay() -> void:
+	if player != null and player.stream != null:
+		player.play()
 	for p in ["res://assets/musica.ogg", "res://assets/musica.mp3", "res://assets/musica.wav"]:
 		if ResourceLoader.exists(p):
 			var s := load(p) as AudioStream
 			if s != null:
-				player.stream = s
-				player.play()
+				_tocar(s)
 				return
-	player.stream = _gerar_psy()
-	player.play()
+	_tocar(_gerar_psy())
 
 func trocar_para_transicao() -> void:
 	if player == null:
@@ -26,8 +56,7 @@ func trocar_para_transicao() -> void:
 		if ResourceLoader.exists(p):
 			var s := load(p) as AudioStream
 			if s != null:
-				player.stream = s
-				player.play()
+				_tocar(s)
 				return
 
 func trocar_para_boss() -> void:
@@ -40,8 +69,7 @@ func trocar_para_boss() -> void:
 		if ResourceLoader.exists(p):
 			var s := load(p) as AudioStream
 			if s != null:
-				player.stream = s
-				player.play()
+				_tocar(s)
 				return
 	# player.stream = _gerar_tempestade()
 	# player.play()
@@ -53,11 +81,9 @@ func trocar_para_normal() -> void:
 		if ResourceLoader.exists(p):
 			var s := load(p) as AudioStream
 			if s != null:
-				player.stream = s
-				player.play()
+				_tocar(s)
 				return
-	player.stream = _gerar_psy()
-	player.play()
+	_tocar(_gerar_psy())
 
 func set_pausado(p: bool) -> void:
 	if player != null:

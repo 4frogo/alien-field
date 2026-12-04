@@ -7,6 +7,10 @@ var move_id := -1
 var move_anchor := Vector2.ZERO
 var fire_ids := {}
 
+# O botao de PAUSE fica no canto superior direito (main.gd: 348..528 x 12..80).
+# Tocar nele tambem caia na zona de tiro e disparava a arma.
+const RETANGULO_PAUSE := Rect2(348.0, 12.0, 180.0, 68.0)
+
 func _input(event: InputEvent) -> void:
 	if not visible or player == null:
 		return
@@ -14,6 +18,10 @@ func _input(event: InputEvent) -> void:
 		# viewport -> coordenadas do jogo
 		var p: Vector2 = make_canvas_position_local(event.position)
 		if event.pressed:
+			# ignora o botao de pause: ele e um Control do HUD e trata o
+			# toque na fase de GUI, mas _input roda ANTES dela.
+			if RETANGULO_PAUSE.has_point(p):
+				return
 			# pause agora so pelo botao de pause (pause.png)
 			if p.x < 270.0 and move_id < 0:
 				move_id = event.index

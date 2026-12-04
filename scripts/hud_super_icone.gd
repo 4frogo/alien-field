@@ -22,6 +22,10 @@ var _carga_exp := 1.0
 var _mat: ShaderMaterial = null
 var _tex: Texture2D = null
 var _arte_rect := Vector4(0.0, 0.5, 1.0, 0.5)
+# cache dos uniforms ja enviados: evita reescrever valor identico
+var _carga_env := -1.0
+var _pronto_env := -1.0
+var _expl_env := -1.0
 
 # PELE VERDE (nave padrao) e PELE ROXA (nave VIOLET). A roxa usa
 # barra roxa super.png (2094x751, ~2,8:1, com ALPHA) numa faixa de
@@ -97,13 +101,26 @@ func _process(delta: float) -> void:
 		if _exp_t > 1.1:
 			_exp_t = -1.0
 		else:
-			ex = clampf(_exp_t / 0.95, 0.0, 1.0)
+			# Sobe ate 1.0 em 0.95s e depois APAGA suavemente ate 1.1s
+			# (antes o uniform saltava de 1.0 para 0.0 num unico frame).
+			ex = clampf(_exp_t / 0.95, 0.0, 1.0) * (1.0 - smoothstep(0.95, 1.1, _exp_t))
 	if _mat != null:
 		_mat.set_shader_parameter("tempo", _t)
-		_mat.set_shader_parameter("carga", clampf(prog, 0.0, 1.0))
-		_mat.set_shader_parameter("pronto", _pulso)
-		_mat.set_shader_parameter("explosao", ex)
-		_mat.set_shader_parameter("carga_exp", _carga_exp)
+		# so escreve os uniforms que MUDA quando o valor muda. `carga` e
+		# `pronto` mudam devagar (ou nem mudam), e escrever uniform todo
+		# frame num shader pesado (este e um dos mais caros do projeto)
+		# custa memoria e tempo de CPU sem efeito visivel.
+		var c := clampf(prog, 0.0, 1.0)
+		if not is_equal_approx(c, _carga_env):
+			_carga_env = c
+			_mat.set_shader_parameter("carga", c)
+		if not is_equal_approx(_pulso, _pronto_env):
+			_pronto_env = _pulso
+			_mat.set_shader_parameter("pronto", _pulso)
+		if not is_equal_approx(ex, _expl_env):
+			_expl_env = ex
+			_mat.set_shader_parameter("explosao", ex)
+			_mat.set_shader_parameter("carga_exp", _carga_exp)
 
 
 func _draw() -> void:

@@ -20,6 +20,38 @@ var vida_perfurante := 99
 var fx: Sprite2D = null
 var fx_base := Vector2.ONE
 var fx_fase := 0.0
+
+# Texturas compartilhadas. Antes CADA tiro criava a SUA textura radial
+# de 128x128 percorrendo 16 mil pixels em GDScript (e depois subia para
+# a GPU). O jogador atira 3 projeteis por rajada a 5,5 rajadas/s: eram
+# ~16 mil pixels de GDScript + um upload de textura por segundo, so
+# para um gradiente radial que nunca muda.
+static var _tex_radial: ImageTexture = null
+static var _tex_plasma: ImageTexture = null
+
+static func _textura_radial(tam: int = 128) -> ImageTexture:
+	if _tex_radial != null:
+		return _tex_radial
+	var img := Image.create(tam, tam, false, Image.FORMAT_RGBA8)
+	var c := float(tam) / 2.0
+	for y in tam:
+		for x in tam:
+			var dx := (float(x) - c + 0.5) / c
+			var dy := (float(y) - c + 0.5) / c
+			var d := sqrt(dx * dx + dy * dy)
+			var a := clampf(1.0 - d, 0.0, 1.0)
+			a = pow(a, 1.3)
+			img.set_pixel(x, y, Color(1, 1, 1, a))
+	_tex_radial = ImageTexture.create_from_image(img)
+	return _tex_radial
+
+static func _textura_plasma() -> ImageTexture:
+	if _tex_plasma != null:
+		return _tex_plasma
+	var img := Image.create(4, 8, false, Image.FORMAT_RGBA8)
+	img.fill(Color(1, 1, 1, 1))
+	_tex_plasma = ImageTexture.create_from_image(img)
+	return _tex_plasma
 # Rastro de plasma por SHADER (tiro_plasma.gdshader). Sprite2D separado,
 # rotacionado para a velocidade do projetil, com UV.y = cauda..ponta.
 # Se o shader nao carregar, _rastro_plasma fica null e o desenho antigo
@@ -30,6 +62,10 @@ var _plasma_mat: ShaderMaterial = null
 # com alpha e tamanho decrescendo (da o rastro liquido, sem "pulos")
 const RASTRO_N := 8
 var hist: Array[Vector2] = []
+# No web o rastro fantasma e desenhado com menos amostras: sao 8 circles
+# por projetil, e o jogador pode ter 3+ projeteis na tela ao mesmo tempo.
+# Cortar as amostras nao muda a leitura do rastro.
+var _n_fantasma := RASTRO_N
 
 # escala do projetil: a caixa VERDE aumenta os disparos normais, entao
 # o raio de colisao e o tamanho desenhado crescem junto (area maior).
@@ -64,17 +100,9 @@ func _fazer_textura_feixe(w: int = 64, h: int = 256) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 func _fazer_textura_radial(tam: int = 128) -> ImageTexture:
-	var img := Image.create(tam, tam, false, Image.FORMAT_RGBA8)
-	var c := float(tam) / 2.0
-	for y in tam:
-		for x in tam:
-			var dx := (float(x) - c + 0.5) / c
-			var dy := (float(y) - c + 0.5) / c
-			var d := sqrt(dx * dx + dy * dy)
-			var a := clampf(1.0 - d, 0.0, 1.0)
-			a = pow(a, 1.3)
-			img.set_pixel(x, y, Color(1, 1, 1, a))
-	return ImageTexture.create_from_image(img)
+	# compatibilidade: agora devolve a textura COMPARTILHADA (ver
+	# _textura_radial). Antes cada tiro gerava 16 mil pixels em GDScript.
+	return _textura_radial(tam)
 
 func setup(p: Vector2, v: Vector2, e_amigo: bool, p_dano: int = 1, p_super: bool = false) -> void:
 	position = p
@@ -112,10 +140,8 @@ func setup(p: Vector2, v: Vector2, e_amigo: bool, p_dano: int = 1, p_super: bool
 # com a origem no CENTRO e e rotacionado toda frame para a velocidade,
 # de modo que o UV.y do shader corre da cauda (0) ate a ponta (1).
 func _criar_rastro_plasma() -> void:
-	var img := Image.create(4, 8, false, Image.FORMAT_RGBA8)
-	img.fill(Color(1, 1, 1, 1))
 	fx_plasma = Sprite2D.new()
-	fx_plasma.texture = ImageTexture.create_from_image(img)
+	fx_plasma.texture = _textura_plasma()
 	fx_plasma.centered = true
 	fx_plasma.z_index = -1
 	_plasma_mat = ShaderMaterial.new()
@@ -238,7 +264,9 @@ func _rastro(dir: Vector2, comp: float, larg: float, cor: Color) -> void:
 
 func _fantasmas(cor: Color, raio_base: float) -> void:
 	var n := hist.size()
-	for i in n:
+	# no web, salta as amostras do meio: 8 circles por projetil cai pra 4
+	var salto := 2 if OS.has_feature("web") else 1
+	for i in range(0, n, salto):
 		var k := float(i + 1) / float(n + 1)
 		draw_circle(hist[i] - position, raio_base * (0.3 + 0.7 * k), Color(cor.r, cor.g, cor.b, cor.a * k * k))
 

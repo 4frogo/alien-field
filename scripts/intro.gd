@@ -106,6 +106,11 @@ func _finalizar() -> void:
 
 
 func _mostrar_botao() -> void:
+	# Guarda: _mostrar_botao e chamada pelo call_deferred do _ready E por
+	# _finalizar(). Sem esta checagem, dois TextureButton ficavam sobrepostos
+	# e o clique ia sempre pro de cima.
+	if _botao != null:
+		return
 	var tex := load(IMG_BOTAO) as Texture2D
 	if tex == null:
 		# sem a imagem nao ha menu: mantem o comportamento antigo
@@ -141,9 +146,21 @@ func _tocar_musica() -> void:
 	var s := load(MUSICA) as AudioStream
 	if s == null:
 		return
-	# deixa em loop enquanto o jogador fica no botao pulsando
-	if s is AudioStreamMP3:
+	# deixa em loop enquanto o jogador fica no botao pulsando.
+	# O arquivo e .ogg -> importa como AudioStreamOggVorbis (nao MP3), entao
+	# o `is AudioStreamMP3` nunca era verdadeiro e a musica tocava so uma vez.
+	if s is AudioStreamOggVorbis:
 		s.loop = true
+		s.loop_offset = 0.0
+	elif s is AudioStreamMP3:
+		s.loop = true
+	elif s is AudioStreamWAV:
+		var w := s as AudioStreamWAV
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_begin = 0
+		if w.loop_end <= 0:
+			var bytes_por_amostra := 2 if w.format == AudioStreamWAV.FORMAT_16_BITS else 1
+			w.loop_end = w.data.size() / bytes_por_amostra
 	_musica = AudioStreamPlayer.new()
 	_musica.name = "MusicaIntro"
 	_musica.bus = "Master"

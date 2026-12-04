@@ -12,6 +12,9 @@ var _vidas_atual := 3
 # sendo calculada e mostrada no fim da fase.
 var _pontos_atual := 0
 var bar_boss: Control
+# CONTADOR DE PONTOS no meio do rodape, entre o icone do SUPER (esquerda)
+# e o do ESCUDO (direita).
+var pontos_ui: Control
 
 # PULSO DE DANO na barra da vida do chefe: quando ele apanha, a barra
 # pisca branca por um instante (feedback de hit no HUD).
@@ -34,17 +37,18 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_alinhar_com_o_jogo)
 	_alinhar_com_o_jogo()
 	# ---------------------------------------------------------------
-	# PONTOS — canto INFERIOR DIREITO, num painel arredondado.
-	# Antes ficava no canto superior esquerdo com a horror.ttf (que tem
-	# pingos de tinta) e nao combinava com o resto. Agora: painel escuro
-	# com cantos redondos, filete verde na esquerda, rotulo pequeno com
-	# espacamento entre letras e o numero grande alinhado a direita.
+	# PONTOS — de volta ao rodape, mas no MEIO: uma pílula de vidro
+	# entre o icone do SUPER (esquerda, x 16..180) e o do ESCUDO
+	# (direita, x 360..524). O vao do meio era o unico lugar livre do
+	# rodape e nao competia com nada.
+	# O contador antigo ficava no canto INFERIOR DIREITO (348,884) e foi
+	# removido a pedido do jogador; essa versao e menor e fica no centro.
 	# ---------------------------------------------------------------
-	# CONTADOR DE PONTOS REMOVIDO a pedido do jogador. O painel da direita
-	# (348,884) e o label do numero sairam juntos. A pontuacao continua
-	# sendo calculada e salva no fim da fase — so nao e mais mostrado.
-	# Para voltar, basta recriar o painel + labels aqui.
-	# ---------------------------------------------------------------
+	pontos_ui = preload("res://scripts/hud_pontos.gd").new()
+	pontos_ui.position = Vector2(188, 784)
+	pontos_ui.size = Vector2(164, 164)
+	pontos_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(pontos_ui)
 	# Antes ficava aqui a palavra "VIDAS" e embaixo dela as 3 mini-naves
 	# de vida. Os dois foram removidos: o jogador pediu a area limpa, e
 	# o canto competia com o portal, que e a cena mais importante da
@@ -94,12 +98,15 @@ func _ready() -> void:
 	add_child(bar_boss)
 
 func atualizar(pontos: int, vidas: int, escudo: float) -> void:
-	# `pontos` e `vidas` nao sao mais exibidos (contador removido e icones
-	# de vida sairam antes). Os parametros continuam na assinatura porque
-	# o main.gd chama assim; dar valor a eles evita o aviso de parametro
-	# sem uso.
-	_pontos_atual = pontos
+	# `vidas` nao e mais exibido (os icones de vida sairam antes), mas o
+	# parametro continua na assinatura porque o main.gd chama assim.
 	_vidas_atual = vidas
+	# CONTADOR DE PONTOS: so avisa o widget quando o numero MUDA (o
+	# main.gd chama isso todo frame).
+	if pontos != _pontos_atual:
+		_pontos_atual = pontos
+		if pontos_ui != null:
+			pontos_ui.call("definir", pontos)
 	# So avisa o icone quando o escudo MUDA. Antes isso rodava todo frame
 	# (60x/s) escrevendo 5 uniforms de shader e disparando um lerp sem
 	# necessidade nenhuma — o icone do escudo e um shader pesado, e o

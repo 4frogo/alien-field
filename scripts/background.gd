@@ -26,50 +26,12 @@ var rng_inf := RandomNumberGenerator.new()
 var veu_mat: ShaderMaterial = null
 # parallax: camadas de destroços em velocidades diferentes
 var parallax: Array = []
-# camada procedural: nebulosa + estrelas geradas por shader (z=-20,
-# fica ATRAS das artes de cenario e preenche o vazio preto)
-var nebulosa_mat: ShaderMaterial = null
-var nebulosa_scr: ColorRect = null
-
-
-func _criar_nebulosa() -> void:
-	# desliga se o shader nao existir (fallback seguro)
-	if not ResourceLoader.exists("res://assets/nebulosa_fundo.gdshader"):
-		return
-	nebulosa_mat = ShaderMaterial.new()
-	nebulosa_mat.shader = load("res://assets/nebulosa_fundo.gdshader") as Shader
-	if nebulosa_mat.shader == null:
-		nebulosa_mat = null
-		return
-	nebulosa_scr = ColorRect.new()
-	nebulosa_scr.material = nebulosa_mat
-	nebulosa_scr.color = Color(1, 1, 1, 1)
-	# ColorRect e um Control: ancoras iguais (top-left) + size explicito.
-	# Nao usar FULL_RECT aqui — o size e sobrescrito depois do _ready.
-	nebulosa_scr.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	# tamanho maior que a tela: a camera afastada mostra alem de 540x960,
-	# e sem isso a nebulosa deixava tarja preta nas laterais
-	nebulosa_scr.size = Vector2(660, 1180)
-	# desloca pra cima/esquerda: o Camera2D esta em (270, 470), entao a
-	# nebulosa comeca em (0,0) e deixa a borda superior/inferior nua.
-	# -60/-110 garante que cobre a area visivel da camera afastada.
-	nebulosa_scr.position = Vector2(-60, -110)
-	nebulosa_scr.z_index = -20
-	nebulosa_scr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# Node2D wrapper: z_index do Control nao affects o draw order do mundo
-	var holder := Node2D.new()
-	holder.z_index = -20
-	holder.add_child(nebulosa_scr)
-	add_child(holder)
-
-
-func _atualizar_nebulosa() -> void:
-	if nebulosa_mat == null:
-		return
-	# scroll e acumulado e sempre crescente -> usa fmod pra nao estourar
-	nebulosa_mat.set_shader_parameter("scroll",
-		fmod(tempo_total * scroll_speed * 0.30, 2000.0))
-	nebulosa_mat.set_shader_parameter("tempo", fmod(tempo_total, 100.0))
+# NEBULOSA REMOVIDA: a camada procedural de nuvens coloridas + estrelas
+# (z=-20, atras das artes de cenario) saiu do jogo. Ela aparecia atraves
+# das partes TRANSPARENTES do fundo (pinkpoison_seamless e RGBA) e cobria
+# a tela inteira com nuvens roxas/ciano/vermelhas — era isso que parecia
+# "nevoa" no celular. Alem do visual, era o shader mais caro do jogo
+# (660x1180 pixels de fbm com estrelas, todo frame).
 
 
 func _criar_veu() -> ShaderMaterial:
@@ -161,7 +123,6 @@ func trocar_dimensao(n: int) -> void:
 func _ready() -> void:
 	z_index = -10
 	veu_mat = _criar_veu()
-	_criar_nebulosa()
 	_criar_parallax()
 	var paths1: Array = ["res://assets/pinkpoison_seamless.png"]
 	if not ResourceLoader.exists("res://assets/pinkpoison_seamless.png"):
@@ -214,7 +175,6 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	tempo_total += delta
 	var resp := 1.0 + 0.15 * sin(tempo_total * 0.13) # respiracao: voo vivo, nao mecanico
-	_atualizar_nebulosa()
 	_atualiza_parallax(delta)
 	if use_image:
 		for i in bg_sprites.size():
@@ -335,12 +295,12 @@ func _draw() -> void:
 	_draw_wall(false)
 
 func _draw_infinito() -> void:
-	# nebulosa viva: deriva + respiracao
-	var nx1 := 270.0 + sin(tempo_total * 0.07) * 60.0
-	var nx2 := 270.0 + sin(tempo_total * 0.05 + 2.0) * 80.0
-	var br := 0.85 + 0.15 * sin(tempo_total * 0.4)
-	draw_circle(Vector2(nx1, 330), 200, Color(0.03, 0.14, 0.07, 0.30 * br))
-	draw_circle(Vector2(nx2, 680), 240, Color(0.02, 0.10, 0.06, 0.28 * br))
+	# REMOVIDO: os dois circulos verdes gigantes (raio 200 e 240) que
+	# flutuavam sobre o cenario como uma "nebulosa viva". Eles pintavam
+	# um halo verde enorme no meio da tela, aparecendo atraves das partes
+	# transparentes da arte do fundo — mais um culpado pela nevoa.
+	# Sobrou so o clima de brasas subindo, que e sutil e nao atrapalha.
+	#
 	# brasas subindo devagar
 	for d in poeira_inf:
 		var tw := 0.35 + 0.65 * (0.5 + 0.5 * sin(tempo_total * 3.0 + float(d["fase"])))
